@@ -85,6 +85,16 @@ def test_wink_closes_the_whole_left_eye_for_every_outfit():
         assert int(delta.max()) <= 6, outfit
 
 
+def test_preload_can_limit_to_current_outfit():
+    sprites = SpriteLibrary()
+    sprites.preload("maid")
+    assert set(sprites._cache) == {
+        ("maid", "idle"),
+        ("maid", "blink"),
+        ("maid", "happy"),
+    }
+
+
 def test_maid_and_casual_both_render():
     sprites = SpriteLibrary()
     sprites.preload()

@@ -235,7 +235,8 @@ def color_masks(rgba: np.ndarray) -> dict[str, np.ndarray]:
     hair = (a > 8) & (r > 150) & (r - b > 55) & (r - g > 20) & (g > 50) & (b < 180)
     dark = (a > 8) & (r < 120) & (g < 110) & (b < 100)
     cream = (a > 8) & (r > 220) & (g > 195) & (b > 160) & (r - b < 90)
-    return {"hair": hair, "dark": dark, "cream": cream}
+    skin = (a > 8) & (r > 190) & (g > 140) & (b > 100) & (r - b < 120) & (r - g < 70)
+    return {"hair": hair, "dark": dark, "cream": cream, "skin": skin}
 
 
 def fill_region(
@@ -510,6 +511,30 @@ def hand_anchor(mask: np.ndarray) -> tuple[int, int]:
     return (int(round(xs[selected].mean())), int(round(ys[selected].mean())))
 
 
+def rotate_layer(
+    rgba: np.ndarray,
+    angle: float,
+    center: tuple[float, float],
+    dy: float = 0.0,
+) -> np.ndarray:
+    array = rgba.astype(np.float32)
+    alpha = array[..., 3:4] / 255.0
+    array[..., :3] *= alpha
+    turned = Image.fromarray(array.astype(np.uint8)).rotate(
+        angle,
+        resample=Image.BICUBIC,
+        center=center,
+        translate=(0.0, dy),
+    )
+    out = np.asarray(turned).astype(np.float32)
+    out_alpha = out[..., 3:4] / 255.0
+    out[..., :3] = np.where(
+        out_alpha > 0, out[..., :3] / np.maximum(out_alpha, 1e-3), 0.0
+    )
+    out[out_alpha[..., 0] < 0.08] = 0.0
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def build(config: OutfitConfig) -> None:
     idle = load(config, "idle")
     blink = load(config, "blink")
@@ -540,16 +565,81 @@ def build(config: OutfitConfig) -> None:
         arm_region = arm_region & ~happy_masks["hair"]
     raised_arm = arm_up_mask(config, happy, happy_masks, arm_region)
 
-    side_cover = dilate(side_mask)
-    arm_cover = dilate(left_arm_mask)
-    body_visible = alpha & ~head_mask & ~side_cover & ~legs_mask & ~arm_cover
-    body_hidden = body_poly & alpha & (side_cover | arm_cover) & ~body_visible
+    # Align the raised-arm frame with the idle body so the two can be swapped.
+    body_ref = (
+        alpha & body_poly & ~head_mask & ~dilate(side_mask) & ~dilate(left_arm_mask, 16)
+    )
+    arm_ref = happy_alpha & body_poly & ~raised_arm & ~happy_masks["hair"]
+    shift_y, shift_x = best_shift(body_ref, arm_ref, 4)
+    happy_shifted = shift_rgba(happy, shift_y, shift_x)
+    happy_shifted_alpha = np.roll(
+        happy_alpha.astype(np.uint8), (shift_y, shift_x), axis=(0, 1)
+    ).astype(bool)
+    happy_shifted_hair = np.roll(
+        happy_masks["hair"].astype(np.uint8), (shift_y, shift_x), axis=(0, 1)
+    ).astype(bool)
 
+    # The hanging hand/cuff often falls outside arm_down_poly; pick it up where
+    # the raised frame proves it is the arm rather than the clothes behind it.
+    capsule = (
+        dilate(arm_down_poly, 36) & (X < 285) & (Y < 455) & ~head_mask & ~face_poly
+    )
+    delta = np.abs(idle[..., :3].astype(np.int16) - happy_shifted[..., :3].astype(np.int16))
+    changed = delta.max(axis=2) > 40
+    arm_pixels = (
+        (idle_masks["skin"] | idle_masks["cream"])
+        & capsule
+        & (changed | ~happy_shifted_alpha)
+        & ~legs_mask
+    )
+    left_arm_mask |= arm_pixels
+    arm_cover = dilate(left_arm_mask)
+
+    # The raised sleeve must reach the shoulder; otherwise a notch opens there.
+    raised_seed = dilate((changed & capsule & (Y < 345)) | raised_arm, 4)
+    raised_arm = largest_component(fill_small_holes(raised_seed & arm_up_poly))
+    raised_arm &= happy_alpha & arm_up_poly
+
+    # Skin shaded by the hair used to slip into the hair colour mask and stayed
+    # glued to the head when the arm went up.
+    side_mask &= ~dilate(arm_pixels, 1)
+    side_cover = dilate(side_mask)
+
+    body_visible = alpha & ~head_mask & ~side_cover & ~legs_mask & ~arm_cover
+    body_hidden = body_poly & alpha & side_cover & ~body_visible
     body = cut(idle, body_visible)
+    arm_fill = dilate(left_arm_mask, 2) & happy_shifted_alpha
+    arm_fill &= ~raised_arm
+    body[arm_fill] = happy_shifted[arm_fill]
+    hidden_src = body_hidden & happy_shifted_alpha & ~raised_arm
+    body[hidden_src] = happy_shifted[hidden_src]
+    body_hidden &= ~hidden_src
     if config.fill_color is not None:
         body = fill_region(body, body_hidden, config.fill_color)
     else:
         body = inpaint_neighbors(body, body_hidden, body_visible & (body[..., 3] > 0))
+
+    # Sub-pixel holes under the hair or the replaced down arm turn into a bright
+    # line once the layer is scaled down, so the torso backfills every gap.
+    backfill = body_poly & alpha & ~head_mask & ~legs_mask & (body[..., 3] <= 8)
+    back_src = backfill & happy_shifted_alpha & ~raised_arm
+    body[back_src] = happy_shifted[back_src]
+    back_rest = backfill & ~back_src
+    body[back_rest] = idle[back_rest]
+
+    # Colour masks leave a one-pixel outline unclaimed; hand it to the nearest
+    # layer so the idle composite stays identical to the source frame.
+    claimed = legs_mask | head_mask | side_mask | left_arm_mask | (body[..., 3] > 8)
+    missing = alpha & ~claimed
+    head_mask |= missing & dilate(head_poly & alpha, 3)
+    side_mask |= missing & dilate(side_mask, 2)
+    left_arm_mask |= missing & capsule
+    unclaimed = missing & ~head_mask & ~side_mask & ~left_arm_mask
+    body[unclaimed] = idle[unclaimed]
+
+    arm_layer = cut(happy, raised_arm)
+    shoulder = config.anchors["arm_up"]
+    arm_high = rotate_layer(arm_layer, 9.0, shoulder, dy=-3.0)
 
     layers = {
         "legs": cut(idle, legs_mask),
@@ -561,11 +651,14 @@ def build(config: OutfitConfig) -> None:
         "head_happy": happy_head(
             idle, happy, head_poly, head_mask, raised_arm, face_poly
         ),
-        "arm_up": cut(happy, raised_arm),
+        "arm_up": arm_layer,
+        "arm_up_high": arm_high,
     }
 
     config.out.mkdir(parents=True, exist_ok=True)
     for name, rgba in layers.items():
+        rgba = rgba.copy()
+        rgba[rgba[..., 3] == 0] = 0
         Image.fromarray(rgba).save(config.out / f"{name}.png")
     spec = {
         "outfit": config.outfit,
@@ -587,7 +680,11 @@ def build(config: OutfitConfig) -> None:
                         }
                     }
                     if role == "head"
-                    else {}
+                    else (
+                        {"frames": {"wave": "arm_up.png", "stretch": "arm_up_high.png"}}
+                        if role == "arm_up"
+                        else {}
+                    )
                 ),
             }
             for role in LAYER_ORDER

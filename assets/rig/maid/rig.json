@@ -6,8 +6,8 @@
     500
   ],
   "hand": [
-    155,
-    241
+    160,
+    237
   ],
   "draw_order": [
     "legs",
@@ -69,7 +69,11 @@
       "anchor": [
         200,
         300
-      ]
+      ],
+      "frames": {
+        "wave": "arm_up.png",
+        "stretch": "arm_up_high.png"
+      }
     }
   }
 }

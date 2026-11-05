@@ -56,10 +56,11 @@ class SpriteLibrary:
         self._winks: dict[str, tuple[QImage, int, int] | None] = {}
         self.missing: list[str] = []
 
-    def preload(self) -> None:
-        for outfit in OUTFITS:
+    def preload(self, outfit: str | None = None) -> None:
+        outfits = OUTFITS if outfit is None else (outfit,)
+        for current in outfits:
             for frame in FRAMES:
-                self.get(outfit, frame)
+                self.get(current, frame)
 
     def path_for(self, outfit: str, frame: str) -> Path:
         path = SPRITE_DIR / outfit / f"{frame}.png"

@@ -49,6 +49,9 @@ SINGLE_NAME = "ClaudePetInstance"
 # deliberate: a precise timer at 30fps measured 7.2% of a core against 2.9% here.
 TICK_MS = 33
 FLIGHT_MS = 16
+# A full UIA scan costs ~29ms; the window set barely changes during a throw.
+DRAG_SCAN_INTERVAL = 2.0
+INPUT_SCAN_INTERVAL = 3.0
 
 PART_MOOD = {
     "head": 3,
@@ -138,7 +141,7 @@ class PetApp(QObject):
         self._save_lock = threading.Lock()
 
         self.sprites = SpriteLibrary()
-        self.sprites.preload()
+        self.sprites.preload(self.config.outfit)
         self.window = PetWindow(self.sprites, self.build_context_menu)
         self.window.set_outfit(self.config.outfit)
         self.window.clicked.connect(self._on_clicked)
@@ -280,10 +283,11 @@ class PetApp(QObject):
             geometry = self._screen_geometry()
             music = self.audio.snapshot()
             self._music = music
-            if self.behavior.mode == "drag" or self._flying:
-                self._request_scan(now, 0.8)
-            elif self._input_host:
-                self._request_scan(now, 3.0, self._input_host)
+            scan_interval, scan_host = self._scan_plan(
+                self.behavior.mode, self._flying, self._input_host
+            )
+            if scan_interval:
+                self._request_scan(now, scan_interval, scan_host)
             if self.behavior.mode == "drag":
                 vx, vy = self.window.drag_velocity()
                 self.behavior.set_drag_motion(vx, vy)
@@ -671,6 +675,14 @@ class PetApp(QObject):
         if self.bubble.bubble.isVisible():
             handles.add(int(self.bubble.bubble.winId()))
         return frozenset(handles)
+
+    @staticmethod
+    def _scan_plan(mode: str, flying: bool, input_host: int) -> tuple[float, int | None]:
+        if mode == "drag" or flying:
+            return DRAG_SCAN_INTERVAL, None
+        if input_host:
+            return INPUT_SCAN_INTERVAL, input_host
+        return 0.0, None
 
     def _request_scan(self, now: float, interval: float = 0.0, host: int | None = None) -> None:
         if now - self._scan_at < interval:

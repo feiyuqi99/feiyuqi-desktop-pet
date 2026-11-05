@@ -320,17 +320,25 @@ class PetWindow(QWidget):
             painter.restore()
         self._draw_prop(painter, state)
         if state.action == "wave":
+            hand_x, hand_y = self._hand_anchor()
             painter.save()
             painter.setPen(QPen(QColor(250, 230, 210, 180), 3))
             painter.setBrush(Qt.NoBrush)
-            painter.drawArc(QRectF(112, 218, 28, 28), 60 * 16, 60 * 16)
-            painter.drawArc(QRectF(104, 208, 28, 28), 60 * 16, 60 * 16)
+            painter.drawArc(QRectF(hand_x - 28, hand_y + 28, 28, 28), 60 * 16, 60 * 16)
+            painter.drawArc(QRectF(hand_x - 36, hand_y + 18, 28, 28), 60 * 16, 60 * 16)
             painter.restore()
 
     def _hand_anchor(self) -> tuple[float, float]:
         if self._rig is not None:
-            return self._rig.hand
+            return self._rig.hand_point(self.state, time.monotonic())
         return (150.0, 200.0)
+
+    def _raised_hand(self) -> tuple[float, float] | None:
+        if self._rig is None:
+            return None
+        if self._rig.motion.arm.value < 0.5:
+            return None
+        return self._hand_anchor()
 
     def _draw_prop(self, painter: QPainter, state: PetState) -> None:
         prop = state.prop
@@ -469,17 +477,32 @@ class PetWindow(QWidget):
             painter.setFont(QFont("Microsoft YaHei UI", 34, QFont.Bold))
             painter.drawText(QPointF(296, 46), "!")
         elif expression == "sparkle":
-            for index in range(3):
-                phase = (now * 0.9 + index * 0.33) % 1.0
-                x = (248, 190, 318)[index] + math.sin(now * 2.4 + index) * 5
-                y = (46, 72, 54)[index] - phase * 10
-                self._sparkle(
-                    painter,
-                    x,
-                    y,
-                    22.0 * (1.0 - phase * 0.25),
-                    int(235 * (1.0 - phase * 0.5)),
-                )
+            hand = self._raised_hand()
+            if hand is not None:
+                hand_x, hand_y = hand
+                for index, (offset_x, offset_y, size) in enumerate(
+                    ((-26, -20, 20.0), (-37, 5, 13.0), (-6, -38, 11.0))
+                ):
+                    phase = (now * 1.1 + index * 0.4) % 1.0
+                    self._sparkle(
+                        painter,
+                        hand_x + offset_x + math.sin(now * 2.6 + index) * 3,
+                        hand_y + offset_y - phase * 8,
+                        size * (1.0 - phase * 0.15),
+                        int(240 * (1.0 - phase * 0.4)),
+                    )
+            else:
+                for index in range(3):
+                    phase = (now * 0.9 + index * 0.33) % 1.0
+                    x = (248, 190, 318)[index] + math.sin(now * 2.4 + index) * 5
+                    y = (46, 72, 54)[index] - phase * 10
+                    self._sparkle(
+                        painter,
+                        x,
+                        y,
+                        22.0 * (1.0 - phase * 0.25),
+                        int(235 * (1.0 - phase * 0.5)),
+                    )
         elif expression == "wink":
             if state.frame == "idle":
                 wink = self.sprites.wink_patch(self.outfit)

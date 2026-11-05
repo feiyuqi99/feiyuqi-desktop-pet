@@ -304,11 +304,15 @@ class Rig:
             if role == "arm_up" and arm < 0.01:
                 continue
             opacity = 1.0
+            layer_frame = frame
             if role == "left_arm":
-                opacity = 1.0 - arm
+                opacity = (1.0 - arm) ** 1.6
             elif role == "arm_up":
                 opacity = arm
-            self._draw_layer(painter, layer, frame, state, opacity, now)
+                layer_frame = "stretch" if state.action == "stretch" else "wave"
+            self._draw_layer(
+                painter, layer, layer_frame, state, opacity, now
+            )
         painter.save()
         pivot_x, pivot_y = self._body_pivot()
         painter.translate(pivot_x, pivot_y + self.motion.head_dy.value * HEAD_FOLLOW)
@@ -326,6 +330,29 @@ class Rig:
         if body is None:
             return (0.0, 0.0)
         return self._anchor(body)
+
+    def hand_point(self, state: PetState, now: float) -> tuple[float, float]:
+        layer = self.spec.layers.get("arm_up")
+        if layer is None:
+            return self.hand
+        arm = max(0.0, min(1.0, self.motion.arm.value))
+        if arm <= 0.01:
+            return self.hand
+        pose = self.pose(layer, state)
+        raise_t = 1.0 - arm
+        angle = 10.0 * raise_t
+        dy = 5.0 * raise_t - 1.2 * arm
+        if state.action == "wave":
+            angle += math.sin(now * 9.0) * 4.0 * arm
+        ax, ay = layer.anchor
+        hx, hy = self.hand
+        rad = math.radians(angle)
+        vx = hx - ax
+        vy = hy - ay
+        return (
+            ax + pose.dx / DISPLAY_SCALE + vx * math.cos(rad) - vy * math.sin(rad),
+            ay + dy / DISPLAY_SCALE + vx * math.sin(rad) + vy * math.cos(rad),
+        )
 
     def pose(self, layer: RigLayer, state: PetState) -> LayerPose:
         ax, ay = self._anchor(layer)
@@ -374,8 +401,9 @@ class Rig:
         dy = pose.dy
         angle = pose.angle
         if layer.role == "arm_up":
-            dy -= 1.2 * opacity
-            angle -= 3.0 * (1.0 - opacity)
+            raise_t = 1.0 - opacity
+            dy += 5.0 * raise_t - 1.2 * opacity
+            angle += 10.0 * raise_t
             if state.action == "wave":
                 angle += math.sin(now * 9.0) * 4.0 * opacity
         pivot_x, pivot_y = pose.pivot
