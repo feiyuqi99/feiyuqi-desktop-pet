@@ -25,6 +25,8 @@ from .config import (
     CONFIG_PATH,
     LOG_PATH,
     MEMORY_PATH,
+    Config,
+    StorageUnavailable,
     atomic_write_json,
     load_config,
 )
@@ -96,10 +98,23 @@ class PetApp(QObject):
             self.aborted = True
             return
 
-        self.config = load_config()
-        if not autostart.sync(self.config.settings.autostart):
+        self._writes_blocked: set[str] = set()
+        self.config = Config()
+        try:
+            self.config = load_config()
+        except StorageUnavailable:
+            self._writes_blocked.add("config")
+            logging.exception("配置读取失败：本次运行使用默认配置且不写盘，避免覆盖原文件")
+        if "config" not in self._writes_blocked and not autostart.sync(self.config.settings.autostart):
             logging.warning("autostart sync failed")
-        self.memory = load_memory()
+        self.memory = Memory()
+        try:
+            self.memory = load_memory()
+        except StorageUnavailable:
+            self._writes_blocked.add("memory")
+            logging.exception("记忆读取失败：本次运行使用空记忆且不写盘，避免覆盖原文件")
+        if self._writes_blocked:
+            logging.warning("本次运行已禁用写盘：%s", ", ".join(sorted(self._writes_blocked)))
         self._was_new = self.memory.is_new
         now = time.time()
         self._startup_gap = self.memory.touch_session(now)
@@ -851,8 +866,14 @@ class PetApp(QObject):
     def _save_state_sync(self) -> None:
         self._sync_position()
         with self._save_lock:
-            atomic_write_json(CONFIG_PATH, asdict(self.config))
-            atomic_write_json(MEMORY_PATH, asdict(self.memory))
+            self._write_snapshots(asdict(self.config), asdict(self.memory))
+
+    def _write_snapshots(self, config: dict, memory: dict) -> None:
+        blocked = getattr(self, "_writes_blocked", ())
+        if "config" not in blocked:
+            atomic_write_json(CONFIG_PATH, config)
+        if "memory" not in blocked:
+            atomic_write_json(MEMORY_PATH, memory)
 
     def _sync_position(self) -> None:
         self.config.x = self.window.x()
@@ -866,8 +887,7 @@ class PetApp(QObject):
 
         def work() -> None:
             try:
-                atomic_write_json(CONFIG_PATH, config)
-                atomic_write_json(MEMORY_PATH, memory)
+                self._write_snapshots(config, memory)
             except Exception:
                 logging.exception("async save failed")
             finally:

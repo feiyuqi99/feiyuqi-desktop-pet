@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 
+import pytest
+
+from pet.config import StorageUnavailable
 from pet.memory import Memory, load_memory, save_memory
 
 
@@ -65,4 +69,60 @@ def test_corrupt_memory_falls_back(tmp_path):
     path.write_text("{not json", encoding="utf-8")
     memory = load_memory(path)
     assert memory.pet_name == "小橘"
-    assert (tmp_path / "memory.bad.json").exists()
+    assert len(list(tmp_path.glob("memory.bad-*.json"))) == 1
+
+
+def test_unreadable_memory_raises_instead_of_returning_blank(tmp_path):
+    unreadable = tmp_path / "memory.json"
+    unreadable.mkdir()
+    with pytest.raises(StorageUnavailable):
+        load_memory(unreadable)
+
+
+def test_failed_memory_backup_blocks_default_overwrite(tmp_path, monkeypatch):
+    import pet.memory as memory_module
+
+    path = tmp_path / "memory.json"
+    path.write_text("{bad", encoding="utf-8")
+    monkeypatch.setattr(memory_module, "backup_corrupt", lambda target: None)
+    with pytest.raises(StorageUnavailable):
+        load_memory(path)
+    assert path.exists()
+
+
+def test_hostile_memory_fields_are_sanitized(tmp_path):
+    path = tmp_path / "memory.json"
+    path.write_text(
+        json.dumps(
+            {
+                "pet_name": None,
+                "user_name": 7,
+                "first_seen": float("inf"),
+                "affection": 999,
+                "days_seen": ["2026-01-01", "bad", "2026-01-01", 5],
+                "events": [
+                    "oops",
+                    {"at": "nope", "kind": "click"},
+                    {"at": "2026-01-02T10:00:00", "kind": "click", "note": 3},
+                ],
+                "last_lines": {"click": "line", "nav": [1, "line-1"]},
+                "active_hours": {"7": 3, "99": 1, "x": 2},
+                "last_activity": 3,
+            }
+        ),
+        encoding="utf-8",
+    )
+    memory = load_memory(path)
+    assert memory.pet_name == "小橘"
+    assert memory.user_name == ""
+    assert memory.first_seen == 0.0
+    assert memory.affection == 100
+    assert memory.days_seen == ["2026-01-01"]
+    assert memory.events == [{"at": "2026-01-02T10:00:00", "kind": "click", "note": ""}]
+    assert memory.last_lines == {"nav": ["line-1"]}
+    assert memory.active_hours == {"7": 3}
+    assert memory.last_activity == "other"
+    assert memory.has_event("click", 30, datetime(2026, 1, 2, 12, 0).timestamp())
+    memory.record_event("click", 1_700_000_000)
+    memory.note_line("click", "line-2")
+    assert memory.last_lines["click"] == ["line-2"]

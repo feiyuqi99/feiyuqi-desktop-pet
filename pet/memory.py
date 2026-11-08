@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .config import MEMORY_PATH, atomic_write_json, backup_corrupt
+from .config import MEMORY_PATH, StorageUnavailable, atomic_write_json, backup_corrupt
 
 
 def _date_key(now: float) -> str:
@@ -142,24 +143,133 @@ class Memory:
         return self.greeted_today == _date_key(now)
 
 
+def _finite_float(value: Any, default: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    number = float(value)
+    return number if math.isfinite(number) else default
+
+
+def _non_negative_int(value: Any, default: int) -> int:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return max(0, value)
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return max(0, int(value))
+    return default
+
+
+def _text(value: Any, default: str, *, allow_empty: bool = False) -> str:
+    if not isinstance(value, str):
+        return default
+    text = value.strip()
+    if not text and not allow_empty:
+        return default
+    return text
+
+
+def _date_text(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return ""
+
+
+def _date_list(value: Any, limit: int) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    seen: set[str] = set()
+    days: list[str] = []
+    for item in value:
+        day = _date_text(item)
+        if not day or day in seen:
+            continue
+        seen.add(day)
+        days.append(day)
+    return days[-limit:]
+
+
+def _events(value: Any) -> list[dict[str, str]]:
+    if not isinstance(value, list):
+        return []
+    events: list[dict[str, str]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        at = item.get("at")
+        kind = item.get("kind")
+        if not isinstance(at, str) or not isinstance(kind, str) or not kind.strip():
+            continue
+        if not _date_text(at[:10]):
+            continue
+        note = item.get("note")
+        events.append(
+            {
+                "at": at[:32],
+                "kind": kind.strip()[:32],
+                "note": note.strip()[:80] if isinstance(note, str) else "",
+            }
+        )
+    return events[-20:]
+
+
+def _last_lines(value: Any) -> dict[str, list[str]]:
+    if not isinstance(value, dict):
+        return {}
+    lines_by_event: dict[str, list[str]] = {}
+    for event, lines in value.items():
+        if not isinstance(event, str) or not event.strip() or not isinstance(lines, list):
+            continue
+        texts = [line for line in lines if isinstance(line, str)][-12:]
+        if texts:
+            lines_by_event[event.strip()[:32]] = texts
+        if len(lines_by_event) >= 200:
+            break
+    return lines_by_event
+
+
+def _active_hours(value: Any) -> dict[str, int]:
+    if not isinstance(value, dict):
+        return {}
+    hours: dict[str, int] = {}
+    for key, count in value.items():
+        if not isinstance(key, str):
+            continue
+        try:
+            hour = int(key)
+        except ValueError:
+            continue
+        if not 0 <= hour <= 23:
+            continue
+        hours[str(hour)] = _non_negative_int(count, 0)
+    return hours
+
+
 def _coerce_memory(raw: dict[str, Any]) -> Memory:
     memory = Memory()
-    for key in Memory.__dataclass_fields__:
-        if key in raw:
-            setattr(memory, key, raw[key])
-    memory.first_seen = float(memory.first_seen or 0.0)
-    memory.last_seen = float(memory.last_seen or 0.0)
-    memory.total_interactions = int(memory.total_interactions or 0)
-    memory.affection = max(0, min(100, int(memory.affection or 0)))
-    memory.days_seen = [str(item) for item in memory.days_seen][-400:] if isinstance(memory.days_seen, list) else []
-    memory.late_night_days = (
-        [str(item) for item in memory.late_night_days][-60:] if isinstance(memory.late_night_days, list) else []
-    )
-    memory.events = memory.events[-20:] if isinstance(memory.events, list) else []
-    if not isinstance(memory.last_lines, dict):
-        memory.last_lines = {}
-    if not isinstance(memory.active_hours, dict):
-        memory.active_hours = {}
+    version = raw.get("version")
+    if isinstance(version, int) and not isinstance(version, bool) and version >= 1:
+        memory.version = version
+    memory.pet_name = _text(raw.get("pet_name"), memory.pet_name)
+    memory.user_name = _text(raw.get("user_name"), memory.user_name, allow_empty=True)
+    memory.first_seen = _finite_float(raw.get("first_seen"), memory.first_seen)
+    memory.last_seen = _finite_float(raw.get("last_seen"), memory.last_seen)
+    memory.total_interactions = _non_negative_int(raw.get("total_interactions"), 0)
+    memory.affection = max(0, min(100, _non_negative_int(raw.get("affection"), 0)))
+    memory.days_seen = _date_list(raw.get("days_seen"), 400)
+    memory.late_night_days = _date_list(raw.get("late_night_days"), 60)
+    memory.coding_days = _non_negative_int(raw.get("coding_days"), 0)
+    memory.last_coding_day = _date_text(raw.get("last_coding_day"))
+    memory.events = _events(raw.get("events"))
+    memory.last_lines = _last_lines(raw.get("last_lines"))
+    memory.active_hours = _active_hours(raw.get("active_hours"))
+    memory.greeted_today = _date_text(raw.get("greeted_today"))
+    activity = raw.get("last_activity")
+    if isinstance(activity, str) and activity.strip():
+        memory.last_activity = activity.strip()
     return memory
 
 
@@ -169,12 +279,19 @@ def load_memory(path: Path = MEMORY_PATH) -> Memory:
     try:
         with path.open("r", encoding="utf-8") as handle:
             raw = json.load(handle)
-        if not isinstance(raw, dict):
-            raise ValueError("memory root is not an object")
-        return _coerce_memory(raw)
-    except (OSError, ValueError, json.JSONDecodeError):
-        backup_corrupt(path)
+    except FileNotFoundError:
         return Memory()
+    except OSError as error:
+        raise StorageUnavailable(str(path)) from error
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        if backup_corrupt(path) is None:
+            raise StorageUnavailable(str(path))
+        return Memory()
+    if not isinstance(raw, dict):
+        if backup_corrupt(path) is None:
+            raise StorageUnavailable(str(path))
+        return Memory()
+    return _coerce_memory(raw)
 
 
 def save_memory(memory: Memory, path: Path = MEMORY_PATH) -> None:

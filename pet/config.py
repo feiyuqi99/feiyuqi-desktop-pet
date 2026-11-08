@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import math
 import os
 import tempfile
 import time
@@ -19,6 +21,15 @@ LOG_PATH = DATA_DIR / "pet.log"
 
 OUTFITS = available_ids()
 CHATTINESS = ("quiet", "normal", "chatty")
+
+
+class StorageUnavailable(OSError):
+    """文件存在，但这次读不出来（被占用、权限不足、IO 错误）。
+
+    必须与"内容损坏"区分开：损坏可以备份后回退默认值，读不出来时若同样
+    回退默认值，随后 60 秒一次的自动保存就会拿默认值覆盖真实文件。调用方
+    应保留内存中的当前状态，并跳过本次写盘。
+    """
 
 
 @dataclass
@@ -81,42 +92,82 @@ def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
             os.unlink(temp)
 
 
-def backup_corrupt(path: Path) -> None:
+def backup_corrupt(path: Path) -> Path | None:
+    """把损坏文件改名留档，返回新路径；失败时返回 None。
+
+    文件名带时间戳，同一秒内连续损坏会追加序号，绝不覆盖既有备份。
+    """
     if not path.exists():
-        return
-    target = path.with_name(path.stem + ".bad" + path.suffix)
+        return None
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target: Path | None = None
+    for attempt in range(100):
+        suffix = "" if attempt == 0 else f"-{attempt}"
+        candidate = path.with_name(f"{path.stem}.bad-{stamp}{suffix}{path.suffix}")
+        if not candidate.exists():
+            target = candidate
+            break
+    if target is None:
+        logging.warning("corrupt backup skipped (too many backups): %s", path)
+        return None
     try:
         os.replace(path, target)
     except OSError:
-        pass
+        logging.warning("corrupt backup failed: %s", path, exc_info=True)
+        return None
+    return target
 
 
 def _clamp(value: int, low: int = 0, high: int = 100) -> int:
     return max(low, min(high, value))
 
 
+def _finite_float(value: Any) -> float | None:
+    """只接受有限数值；bool、字符串、NaN、inf 一律返回 None。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def _coerce_bool(value: Any, default: bool) -> bool:
+    """只把明确的真假值转成 bool，其余（含 "false" 之外的乱写）保留默认值。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in ("true", "1"):
+            return True
+        if lowered in ("false", "0"):
+            return False
+    return default
+
+
+_BOOL_SETTINGS = (
+    "sit_reminder",
+    "hourly_chime",
+    "always_on_top",
+    "perception",
+    "throwable",
+    "music",
+    "autostart",
+    "care_greet",
+    "care_eyes",
+    "care_water",
+    "care_meal",
+)
+
+
 def _load_settings(raw: Any) -> Settings:
     settings = Settings()
     if isinstance(raw, dict):
-        for key in Settings.__dataclass_fields__:
+        for key in _BOOL_SETTINGS:
             if key in raw:
-                setattr(settings, key, raw[key])
-    if settings.chattiness not in CHATTINESS:
-        settings.chattiness = "normal"
-    for key in (
-        "sit_reminder",
-        "hourly_chime",
-        "always_on_top",
-        "perception",
-        "throwable",
-        "music",
-        "autostart",
-        "care_greet",
-        "care_eyes",
-        "care_water",
-        "care_meal",
-    ):
-        setattr(settings, key, bool(getattr(settings, key)))
+                setattr(settings, key, _coerce_bool(raw[key], getattr(settings, key)))
+        if raw.get("chattiness") in CHATTINESS:
+            settings.chattiness = raw["chattiness"]
     return settings
 
 
@@ -139,8 +190,8 @@ def _load_pomodoro(raw: Any) -> Pomodoro:
         phase = raw.get("phase", "idle")
         if phase in ("idle", "focus", "break"):
             pomodoro.phase = phase
-        ends_at = raw.get("ends_at")
-        pomodoro.ends_at = float(ends_at) if isinstance(ends_at, (int, float)) else None
+        ends_at = _finite_float(raw.get("ends_at"))
+        pomodoro.ends_at = ends_at if ends_at is not None and ends_at > 0 else None
     if pomodoro.phase == "idle":
         pomodoro.ends_at = None
     return pomodoro
@@ -153,28 +204,45 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     try:
         with path.open("r", encoding="utf-8") as handle:
             raw = json.load(handle)
-        if not isinstance(raw, dict):
-            raise ValueError("config root is not an object")
-    except (OSError, ValueError, json.JSONDecodeError):
-        backup_corrupt(path)
+    except FileNotFoundError:
+        return config
+    except OSError as error:
+        raise StorageUnavailable(str(path)) from error
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        if backup_corrupt(path) is None:
+            raise StorageUnavailable(str(path))
+        return config
+    if not isinstance(raw, dict):
+        if backup_corrupt(path) is None:
+            raise StorageUnavailable(str(path))
         return config
 
-    if isinstance(raw.get("x"), int):
-        config.x = raw["x"]
-    if isinstance(raw.get("y"), int):
-        config.y = raw["y"]
-    if isinstance(raw.get("home_x"), int):
-        config.home_x = raw["home_x"]
-    if isinstance(raw.get("home_y"), int):
-        config.home_y = raw["home_y"]
+    coordinate = raw.get("x")
+    if isinstance(coordinate, int) and not isinstance(coordinate, bool):
+        config.x = coordinate
+    coordinate = raw.get("y")
+    if isinstance(coordinate, int) and not isinstance(coordinate, bool):
+        config.y = coordinate
+    coordinate = raw.get("home_x")
+    if isinstance(coordinate, int) and not isinstance(coordinate, bool):
+        config.home_x = coordinate
+    coordinate = raw.get("home_y")
+    if isinstance(coordinate, int) and not isinstance(coordinate, bool):
+        config.home_y = coordinate
     if raw.get("outfit") in OUTFITS:
         config.outfit = raw["outfit"]
-    if isinstance(raw.get("mood"), (int, float)):
-        config.mood = _clamp(int(raw["mood"]))
-    if isinstance(raw.get("mood_updated_at"), (int, float)):
-        config.mood_updated_at = float(raw["mood_updated_at"])
-    if isinstance(raw.get("quiet_until"), (int, float)):
-        config.quiet_until = float(raw["quiet_until"])
+    mood = _finite_float(raw.get("mood"))
+    if mood is not None:
+        config.mood = _clamp(int(mood))
+    updated_at = _finite_float(raw.get("mood_updated_at"))
+    if updated_at is not None and updated_at >= 0:
+        config.mood_updated_at = updated_at
+    quiet_until = _finite_float(raw.get("quiet_until"))
+    if quiet_until is not None and quiet_until >= 0:
+        config.quiet_until = quiet_until
+    version = raw.get("version")
+    if isinstance(version, int) and not isinstance(version, bool) and version >= 1:
+        config.version = version
     config.settings = _load_settings(raw.get("settings"))
     config.pomodoro = _load_pomodoro(raw.get("pomodoro"))
     config.care = _load_care(raw.get("care"))

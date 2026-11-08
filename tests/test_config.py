@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
 from pet.care import CareState
-from pet.config import Config, Pomodoro, Settings, load_config, save_config
+from pet.config import Config, Pomodoro, Settings, StorageUnavailable, load_config, save_config
 
 
 def test_defaults_when_missing(tmp_path):
@@ -89,7 +91,57 @@ def test_corrupt_config_falls_back(tmp_path):
     path.write_text("not json at all", encoding="utf-8")
     config = load_config(path)
     assert config.outfit == "maid"
-    assert (tmp_path / "config.bad.json").exists()
+    assert len(list(tmp_path.glob("config.bad-*.json"))) == 1
+
+
+def test_corrupt_backups_never_overwrite(tmp_path):
+    path = tmp_path / "config.json"
+    for payload in ("{bad", "[1, 2]"):
+        path.write_text(payload, encoding="utf-8")
+        load_config(path)
+    backups = list(tmp_path.glob("config.bad-*.json"))
+    assert len(backups) == 2
+    assert not path.exists()
+
+
+def test_unreadable_config_raises_instead_of_overwriting(tmp_path):
+    unreadable = tmp_path / "config.json"
+    unreadable.mkdir()
+    with pytest.raises(StorageUnavailable):
+        load_config(unreadable)
+    assert list(tmp_path.glob("config.bad-*.json")) == []
+
+
+def test_failed_backup_blocks_default_overwrite(tmp_path, monkeypatch):
+    import pet.config as config_module
+
+    path = tmp_path / "config.json"
+    path.write_text("{bad", encoding="utf-8")
+    monkeypatch.setattr(config_module, "backup_corrupt", lambda target: None)
+    with pytest.raises(StorageUnavailable):
+        load_config(path)
+    assert path.exists()
+
+
+def test_string_booleans_are_not_truthy(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(
+        '{"settings": {"music": "false", "perception": "0", "throwable": "yes"}}',
+        encoding="utf-8",
+    )
+    config = load_config(path)
+    assert config.settings.music is False
+    assert config.settings.perception is False
+    assert config.settings.throwable is True
+
+
+def test_nan_and_inf_are_ignored(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text('{"mood": NaN, "quiet_until": Infinity, "mood_updated_at": -5}', encoding="utf-8")
+    config = load_config(path)
+    assert config.mood == 70
+    assert config.quiet_until == 0.0
+    assert config.mood_updated_at > 0
 
 
 def test_invalid_values_are_clamped(tmp_path):
