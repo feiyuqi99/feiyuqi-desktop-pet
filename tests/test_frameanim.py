@@ -96,3 +96,11 @@ def test_window_uses_frames_only_for_casual():
     assert window._frame_anim.mode_for("casual", state) == "idle"
     window.set_outfit("maid")
     assert window._frame_anim.mode_for("maid", state) is None
+
+def test_witch_wave_both_has_full_body_action_frames():
+    from pet.actionframes import ActionFrames
+
+    frames = ActionFrames()
+    assert frames.available("witch", "wave_both")
+    assert len(frames.frames("witch", "wave_both")) == 4
+    assert frames.pixmap("witch", "wave_both", 0.0) is not None

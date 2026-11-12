@@ -18,6 +18,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from .actions import ALL_ACTIONS
+from .actionframes import ActionFrames
 from .animation import (
     DISPLAY_SCALE,
     DRAW_SIZE,
@@ -72,6 +73,9 @@ class PetWindow(QWidget):
         # 否则配置是便服时会白解码一套 rig。
         self._rig = None
         self._frame_anim = FrameAnimation()
+        self._action_frames = ActionFrames()
+        self._action_frame_name = ""
+        self._action_frame_t = 0.0
         self._last_paint = time.monotonic()
 
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -272,7 +276,31 @@ class PetWindow(QWidget):
             state.scale * state.squash_y,
         )
         anim_mode = self._frame_anim.mode_for(self.outfit, state)
-        if anim_mode is not None:
+        action_frame = (
+            self._action_frames.available(self.outfit, state.action)
+            if state.action
+            else False
+        )
+        if action_frame:
+            if state.action != self._action_frame_name:
+                self._action_frame_name = state.action
+                self._action_frame_t = 0.0
+            self._action_frame_t += dt
+            duration = max(0.05, ALL_ACTIONS[state.action].duration)
+            pixmap = self._action_frames.pixmap(
+                self.outfit, state.action, self._action_frame_t / duration
+            )
+            if pixmap is not None:
+                ActionFrames.draw(painter, SPRITE_SLOT, pixmap)
+            # 整身帧也要更新 rig 的弹簧/手部锚点，供表情与特效使用。
+            if self._rig is not None:
+                self._rig.motion.update(dt, state, now)
+            painter.save()
+            painter.scale(DISPLAY_SCALE, DISPLAY_SCALE)
+            painter.translate(-SPRITE_FEET_X, -SPRITE_FEET_Y)
+            self._draw_overlays(painter, state)
+            painter.restore()
+        elif anim_mode is not None:
             self._frame_anim.advance(dt, anim_mode, state.move_speed)
             self._frame_anim.draw(painter, anim_mode)
             # 特效按 512 sprite 坐标绘制；逐帧画布是另一套坐标，先换回 sprite 空间。
