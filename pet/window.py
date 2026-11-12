@@ -281,6 +281,8 @@ class PetWindow(QWidget):
             if state.action
             else False
         )
+        if not action_frame:
+            self._action_frame_name = ""
         if action_frame:
             if state.action != self._action_frame_name:
                 self._action_frame_name = state.action
