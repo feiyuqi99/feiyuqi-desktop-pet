@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from pet.animation import SpriteLibrary
 from pet.behavior import PetState
+from pet.outfits import available_ids
 from pet.rig import RigMotion
 from pet.window import PetWindow
 
@@ -122,3 +123,23 @@ def test_idle_legs_do_not_shift():
     rig.motion.walk_phase = 2.0
     second = render(rig, idle)
     assert diff_count(first, second) == 0
+
+
+def test_all_outfits_render_wave_both_with_visible_body():
+    sprites = SpriteLibrary()
+    sprites.preload()
+    window = PetWindow(sprites)
+    state = PetState(action="wave_both", expression="wink")
+    for outfit in available_ids():
+        window.set_outfit(outfit)
+        window.apply_state(state)
+        # use the window path so body/right_arm/arm_up layering is exercised
+        canvas = QImage(window.width(), window.height(), QImage.Format_ARGB32)
+        canvas.fill(0)
+        window.render(canvas)
+        assert sum(
+            1
+            for y in range(canvas.height())
+            for x in range(canvas.width())
+            if canvas.pixelColor(x, y).alpha() > 0
+        ) > 800, outfit
