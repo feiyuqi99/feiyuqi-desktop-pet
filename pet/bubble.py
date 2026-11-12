@@ -84,11 +84,15 @@ class SpeechBubble(QWidget):
         self._fade.finished.connect(self._on_fade_finished)
 
     def show_message(self, text: str, hold_ms: int = 4000) -> None:
+        text = text.strip()
+        if not text:
+            self.hide_now()
+            return
         self._type_timer.stop()
         self._hold_timer.stop()
         self._fade.stop()
         self._fading_out = False
-        self._full_text = text.strip()
+        self._full_text = text
         self._visible = 0
         self._hold_ms = max(1200, hold_ms)
         self._tail_down = True
@@ -252,6 +256,8 @@ class BubbleManager(QObject):
         self.bubble.finished.connect(self._on_finished)
         self._queue: deque[tuple[str, int]] = deque()
         self._busy = False
+        # 延迟消息必须能被 hide()/priority 取消；epoch 变化后旧回调直接丢弃。
+        self._epoch = 0
 
     @property
     def busy(self) -> bool:
@@ -259,12 +265,27 @@ class BubbleManager(QObject):
 
     def enqueue(self, text: str, hold_ms: int = 4000, delay_ms: int = 0, priority: bool = False) -> None:
         if delay_ms > 0:
-            QTimer.singleShot(delay_ms, lambda: self._enqueue(text, hold_ms, priority))
+            epoch = self._epoch
+            QTimer.singleShot(
+                delay_ms,
+                lambda: self._enqueue(text, hold_ms, priority, epoch),
+            )
         else:
             self._enqueue(text, hold_ms, priority)
 
-    def _enqueue(self, text: str, hold_ms: int, priority: bool = False) -> None:
+    def _enqueue(
+        self,
+        text: str,
+        hold_ms: int,
+        priority: bool = False,
+        epoch: int | None = None,
+    ) -> None:
+        if epoch is not None and epoch != self._epoch:
+            return
+        if not text.strip():
+            return
         if priority:
+            self._epoch += 1
             self._queue.clear()
             self._play(text, hold_ms)
             return
@@ -289,9 +310,11 @@ class BubbleManager(QObject):
         self._play(text, hold_ms)
 
     def clear_queue(self) -> None:
+        self._epoch += 1
         self._queue.clear()
 
     def hide(self) -> None:
+        self._epoch += 1
         self._queue.clear()
         self._busy = False
         self.bubble.hide_now()

@@ -37,6 +37,9 @@ class Memory:
     first_seen: float = 0.0
     last_seen: float = 0.0
     days_seen: list[str] = field(default_factory=list)
+    # days_seen 只保留最近 400 天；这个计数器记录“认识以来的活跃天数”，
+    # 不会被裁掉，用于“认识第 N 天”和纪念日。
+    days_known_total: int = 0
     total_interactions: int = 0
     affection: int = 0
     last_lines: dict[str, list[str]] = field(default_factory=dict)
@@ -45,6 +48,9 @@ class Memory:
     coding_days: int = 0
     last_coding_day: str = ""
     events: list[dict[str, str]] = field(default_factory=list)
+    # 长期一次性事实（问过名字、纪念日等）。events 只保留 20 条/30 天，
+    # 不能用来表达“一年内只问一次”。
+    flags: dict[str, str] = field(default_factory=dict)
     daily: dict[str, DayStats] = field(default_factory=dict)
     greeted_today: str = ""
     last_activity: str = "other"
@@ -55,7 +61,7 @@ class Memory:
 
     @property
     def days_known(self) -> int:
-        return max(1, len(set(self.days_seen)))
+        return max(1, self.days_known_total, len(set(self.days_seen)))
 
     @property
     def relationship(self) -> str:
@@ -70,16 +76,33 @@ class Memory:
     def relationship_label(self) -> str:
         return {"new": "初识", "familiar": "熟悉", "close": "亲近"}[self.relationship]
 
+    def _note_day(self, day: str) -> None:
+        if not day or day in self.days_seen:
+            return
+        self.days_seen.append(day)
+        self.days_seen = self.days_seen[-400:]
+        self.days_known_total = max(
+            self.days_known_total + 1, len(set(self.days_seen))
+        )
+
     def touch_session(self, now: float) -> float:
         gap = 0.0 if self.last_seen <= 0 else max(0.0, now - self.last_seen)
         if self.first_seen <= 0:
             self.first_seen = now
-        today = _date_key(now)
-        if today not in self.days_seen:
-            self.days_seen.append(today)
-            self.days_seen = self.days_seen[-400:]
+        self._note_day(_date_key(now))
         self.last_seen = now
         return gap
+
+    def roll(self, now: float) -> None:
+        """把跨天和“最近一次出现”记账从启动时扩展到运行中。
+
+        桌宠可能连续开几天不退出；只在 __init__ 调 touch_session 会让
+        days_seen/last_seen 冻结，导致认识天数、连续天数和重启问候选错。
+        """
+        if now <= 0:
+            return
+        self._note_day(_date_key(now))
+        self.last_seen = max(self.last_seen, now)
 
     def add_interaction(self, count: int = 1) -> None:
         self.total_interactions += max(0, count)
@@ -119,7 +142,27 @@ class Memory:
                 continue
         return False
 
+    def has_once(self, kind: str, within_days: int, now: float) -> bool:
+        """长期一次性事实：优先看 flags，兼容旧版本写在 events 里的记录。"""
+        stamp = self.flags.get(kind)
+        if stamp:
+            try:
+                if date.fromisoformat(stamp[:10]) >= (
+                    datetime.fromtimestamp(now).date() - timedelta(days=within_days)
+                ):
+                    return True
+            except ValueError:
+                pass
+        return self.has_event(kind, within_days, now)
+
+    def mark_once(self, kind: str, now: float) -> None:
+        self.flags[kind] = datetime.fromtimestamp(now).isoformat(timespec="minutes")
+        # 控制文件体积；正常只有名字/纪念日等少数条目。
+        if len(self.flags) > 200:
+            self.flags = dict(list(self.flags.items())[-200:])
+
     def observe(self, activity: str, now: float) -> None:
+        self.roll(now)
         moment = datetime.fromtimestamp(now)
         hour_key = str(moment.hour)
         self.active_hours[hour_key] = self.active_hours.get(hour_key, 0) + 1
@@ -160,6 +203,8 @@ class Memory:
 
     def day(self, now: float) -> DayStats:
         """今天的账本；没有就地建一份，并顺手裁掉过期日子。"""
+        self._note_day(_date_key(now))
+        self.last_seen = max(self.last_seen, now)
         key = _date_key(now)
         stats = self.daily.get(key)
         if stats is None:
@@ -279,6 +324,20 @@ def _events(value: Any) -> list[dict[str, str]]:
     return events[-20:]
 
 
+def _flags(value: Any) -> dict[str, str]:
+    if not isinstance(value, dict):
+        return {}
+    flags: dict[str, str] = {}
+    for kind, stamp in value.items():
+        if not isinstance(kind, str) or not isinstance(stamp, str):
+            continue
+        if not _date_text(stamp[:10]):
+            continue
+        if kind.strip():
+            flags[kind.strip()[:32]] = stamp[:32]
+    return dict(list(flags.items())[-200:])
+
+
 def _daily(value: Any) -> dict[str, DayStats]:
     if not isinstance(value, dict):
         return {}
@@ -352,10 +411,13 @@ def _coerce_memory(raw: dict[str, Any]) -> Memory:
     memory.total_interactions = _non_negative_int(raw.get("total_interactions"), 0)
     memory.affection = max(0, min(100, _non_negative_int(raw.get("affection"), 0)))
     memory.days_seen = _date_list(raw.get("days_seen"), 400)
+    memory.days_known_total = _non_negative_int(raw.get("days_known_total"), 0)
+    memory.days_known_total = max(memory.days_known_total, len(set(memory.days_seen)))
     memory.late_night_days = _date_list(raw.get("late_night_days"), 60)
     memory.coding_days = _non_negative_int(raw.get("coding_days"), 0)
     memory.last_coding_day = _date_text(raw.get("last_coding_day"))
     memory.events = _events(raw.get("events"))
+    memory.flags = _flags(raw.get("flags"))
     memory.daily = _daily(raw.get("daily"))
     memory.last_lines = _last_lines(raw.get("last_lines"))
     memory.active_hours = _active_hours(raw.get("active_hours"))

@@ -102,3 +102,10 @@ def test_slide_on_a_real_surface_still_lands_once(floor_pet, monkeypatch):
             break
     assert len(lands) == 1, lands
     assert app._grounded
+
+def test_vertical_throw_is_treated_as_fast(floor_pet, monkeypatch):
+    app, _geometry = floor_pet
+    speeds: list[float] = []
+    monkeypatch.setattr(app.behavior, "on_drag_end", lambda now, speed: speeds.append(speed))
+    app._on_drag_finished(0.0, 2000.0)
+    assert speeds == [2000.0]

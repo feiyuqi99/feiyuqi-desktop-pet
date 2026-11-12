@@ -29,6 +29,9 @@ class CareState:
     day: str = ""
     greeted: list[str] = field(default_factory=list)
     meals: list[str] = field(default_factory=list)
+    # 提醒到期时间跟着状态一起落盘，避免每次重启都把 30 分钟/1 小时从头计时。
+    next_eye_at: float = 0.0
+    next_water_at: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -52,8 +55,11 @@ class Care:
         self.eyes_enabled = eyes
         self.water_enabled = water
         self.meal_enabled = meal
-        self.next_eye_at = now + EYE_SECONDS
-        self.next_water_at = now + WATER_SECONDS
+        self.next_eye_at = self._restore_due(state.next_eye_at, now, EYE_SECONDS)
+        self.next_water_at = self._restore_due(
+            state.next_water_at, now, WATER_SECONDS
+        )
+        self._sync_state()
         self._away = False
         self._away_for = 0.0
         self._allowed_at = 0.0
@@ -80,12 +86,14 @@ class Care:
             self.next_water_at = self._resumed(
                 self.next_water_at, now, away_for, WATER_SECONDS
             )
+            self._sync_state()
             return None
         if quiet:
             return None
         if SLEEP_START <= datetime.fromtimestamp(now).hour < SLEEP_END:
             self.next_eye_at = now + EYE_SECONDS
             self.next_water_at = now + WATER_SECONDS
+            self._sync_state()
             return None
 
         meal = self._due_meal(now)
@@ -94,6 +102,7 @@ class Care:
             self.state.meals.append(name)
             self.next_eye_at = now + EYE_SECONDS
             self.next_water_at = now + WATER_SECONDS
+            self._sync_state()
             band = self._band(now)
             if band is not None and band[0] not in self.state.greeted:
                 self.state.greeted.append(band[0])
@@ -112,12 +121,15 @@ class Care:
         if eye_due and water_due:
             self.next_eye_at = now + EYE_SECONDS
             self.next_water_at = now + WATER_SECONDS
+            self._sync_state()
             return CareAlert("both", "care_both")
         if water_due:
             self.next_water_at = now + WATER_SECONDS
+            self._sync_state()
             return CareAlert("water", "care_water")
         if eye_due:
             self.next_eye_at = now + EYE_SECONDS
+            self._sync_state()
             return CareAlert("eyes", "care_eyes")
         return None
 
@@ -132,11 +144,13 @@ class Care:
         self.eyes_enabled = enabled
         if enabled:
             self.next_eye_at = now + EYE_SECONDS
+            self._sync_state()
 
     def set_water(self, enabled: bool, now: float) -> None:
         self.water_enabled = enabled
         if enabled:
             self.next_water_at = now + WATER_SECONDS
+            self._sync_state()
 
     def set_meal(self, enabled: bool) -> None:
         self.meal_enabled = enabled
@@ -147,6 +161,17 @@ class Care:
         if away_for >= interval:
             return now + interval
         return due + away_for
+
+    @staticmethod
+    def _restore_due(due: float, now: float, interval: float) -> float:
+        """重启恢复：明显不合理的未来时间按新周期重算，过期时间保留以便补提醒。"""
+        if due <= 0 or due > now + interval:
+            return now + interval
+        return due
+
+    def _sync_state(self) -> None:
+        self.state.next_eye_at = self.next_eye_at
+        self.state.next_water_at = self.next_water_at
 
     def _roll_day(self, now: float) -> None:
         day = datetime.fromtimestamp(now).strftime("%Y-%m-%d")

@@ -85,6 +85,27 @@ def _visual_rect(hwnd: int) -> tuple[int, int, int, int] | None:
     return _raw_rect(hwnd)
 
 
+def scale_rect(
+    rect: tuple[int, int, int, int], scale: float
+) -> tuple[int, int, int, int]:
+    """把 Win32 的物理像素矩形换算到 Qt 的逻辑像素。
+
+    Win32/UIA 返回的是物理像素，而 Qt 的窗口坐标和屏幕几何是逻辑像素。
+    在 125%/150% 缩放下两者相差一个 devicePixelRatio；不换算会让宠物站到
+    错误的窗口位置。多屏不同 DPI 时调用方应按矩形所在屏幕传入对应比例。
+    """
+    if scale <= 0.0:
+        return rect
+    inverse = 1.0 / scale
+    left, top, right, bottom = rect
+    return (
+        round(left * inverse),
+        round(top * inverse),
+        round(right * inverse),
+        round(bottom * inverse),
+    )
+
+
 def _windows(exclude: frozenset[int]):
     hwnd = _user32.GetTopWindow(None)
     while hwnd:
@@ -114,13 +135,16 @@ def pick_surface(
     return best
 
 
-def _window_stack(exclude: frozenset[int]) -> list[tuple[int, tuple[int, int, int, int]]]:
+def _window_stack(
+    exclude: frozenset[int], scale: float = 1.0
+) -> list[tuple[int, tuple[int, int, int, int]]]:
     stack: list[tuple[int, tuple[int, int, int, int]]] = []
     for hwnd, raw in _windows(exclude):
         if _cloaked(hwnd):
             continue
         visual = _visual_rect(hwnd)
-        stack.append((hwnd, visual if visual is not None else raw))
+        rect = visual if visual is not None else raw
+        stack.append((hwnd, scale_rect(rect, scale)))
     return stack
 
 
@@ -208,8 +232,11 @@ def surface_below(
     floor: float,
     exclude: frozenset[int] = frozenset(),
     inputs: list[tuple[int, int, int, int, int]] = (),
+    scale: float = 1.0,
 ) -> int | None:
-    return pick_surface_below(_window_stack(exclude), list(inputs), x, feet_y, floor)
+    return pick_surface_below(
+        _window_stack(exclude, scale), list(inputs), x, feet_y, floor
+    )
 
 
 def support_at(
@@ -218,5 +245,8 @@ def support_at(
     exclude: frozenset[int] = frozenset(),
     tolerance: int = 4,
     inputs: list[tuple[int, int, int, int, int]] = (),
+    scale: float = 1.0,
 ) -> int | None:
-    return pick_standing_surface(_window_stack(exclude), list(inputs), x, feet_y, tolerance)
+    return pick_standing_surface(
+        _window_stack(exclude, scale), list(inputs), x, feet_y, tolerance
+    )

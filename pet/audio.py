@@ -17,21 +17,9 @@ _IID_AUDIO_METER = "{C02216F6-8C67-4B5B-9D00-D008E73E0064}"
 _IID_ENDPOINT_VOLUME = "{5CDF2C82-841E-4546-9722-0CF74078229A}"
 _COINIT_MULTITHREADED = 0
 
+from .com import GUID as _GUID, HRESULT, guid as _guid, release as _release, vcall as _vcall
+
 _ole32 = ctypes.WinDLL("ole32")
-HRESULT = ctypes.c_long
-
-
-class _GUID(ctypes.Structure):
-    _fields_ = [
-        ("Data1", wintypes.DWORD),
-        ("Data2", wintypes.WORD),
-        ("Data3", wintypes.WORD),
-        ("Data4", ctypes.c_ubyte * 8),
-    ]
-
-
-_ole32.CLSIDFromString.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(_GUID)]
-_ole32.CLSIDFromString.restype = HRESULT
 _ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
 _ole32.CoInitializeEx.restype = HRESULT
 _ole32.CoUninitialize.argtypes = []
@@ -44,23 +32,6 @@ _ole32.CoCreateInstance.argtypes = [
 ]
 _ole32.CoCreateInstance.restype = HRESULT
 _ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
-
-
-def _guid(text: str) -> _GUID:
-    result = _GUID()
-    _ole32.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(result))
-    return result
-
-
-def _vcall(ptr, index, restype, argtypes, *args):
-    table = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
-    func = ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *argtypes)(table[index])
-    return func(ptr, *args)
-
-
-def _release(ptr) -> None:
-    if ptr:
-        _vcall(ptr, 2, ctypes.c_ulong, [])
 
 
 @dataclass(frozen=True)

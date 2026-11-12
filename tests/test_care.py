@@ -232,3 +232,24 @@ def test_care_events_are_alerts_without_followups():
     from pet.dialogue import ALERT_EVENTS
 
     assert CARE_EVENTS <= ALERT_EVENTS
+
+
+def test_saved_reminder_deadlines_survive_restart():
+    state = CareState(
+        day="2026-01-05",
+        next_eye_at=ts(9, 30),
+        next_water_at=ts(10, 0),
+    )
+    care = make(ts(9, 0), state, water=False, greet=False)
+    assert events(care, ts(9, 30)) == "care_eyes"
+    assert state.next_eye_at == ts(10, 0)
+
+
+def test_restart_does_not_immediately_repeat_water():
+    state = CareState(
+        day="2026-01-05",
+        next_water_at=ts(10, 0),
+    )
+    care = make(ts(9, 0), state, eyes=False, greet=False, meal=False)
+    assert events(care, ts(9, 59)) is None
+    assert events(care, ts(10, 0)) == "care_water"

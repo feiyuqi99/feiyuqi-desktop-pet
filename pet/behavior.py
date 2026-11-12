@@ -221,11 +221,11 @@ class Behavior:
         self.hop_until = now + 0.5
         self.hop_height = height
 
-    def _wake(self, ctx: BehaviorContext, greeting: str = "wake") -> None:
+    def _wake(self, now: float, greeting: str = "wake") -> None:
         self.mode = IDLE
         self.mode_until = 0.0
-        self.stretch_until = ctx.now + 0.35
-        self.next_wander = ctx.now + self.rng.uniform(30, 90)
+        self.stretch_until = now + 0.35
+        self.next_wander = now + self.rng.uniform(30, 90)
         self._queue(greeting)
 
     def on_click(self, now: float, part: str = BODY) -> None:
@@ -263,10 +263,7 @@ class Behavior:
                 self._set_expression(second, now + 1.2)
 
         if self.mode in (NAP, SLEEP):
-            self._wake(
-                BehaviorContext(now=now, time_band="", activity="", idle_seconds=0, quiet=False, mood=50),
-                "wake",
-            )
+            self._wake(now, "wake")
             return
 
         self.mode = PART_MODES.get(part, POKE)
@@ -303,10 +300,7 @@ class Behavior:
         self.last_input = now
         self.poke_times.clear()
         if self.mode in (NAP, SLEEP):
-            self._wake(
-                BehaviorContext(now=now, time_band="", activity="", idle_seconds=0, quiet=False, mood=50),
-                "wake",
-            )
+            self._wake(now, "wake")
             return
         self.mode = POKE
         self.mode_until = now + 1.4
@@ -380,7 +374,7 @@ class Behavior:
             self.was_away = False
             self.was_away_long = False
             if self.mode == NAP:
-                self._wake(ctx, greeting)
+                self._wake(now, greeting)
 
         hour = datetime.fromtimestamp(now).hour
         if self.mode not in (FALL, DRAG):
@@ -391,7 +385,7 @@ class Behavior:
             if self.mode == SLEEP and (not (2 <= hour < 6) or ctx.idle_seconds < 5):
                 if ctx.idle_seconds < 5:
                     greeting = "greet_long" if ctx.gap >= 86400 else "greet_return" if ctx.gap >= 1800 else "wake"
-                    self._wake(ctx, greeting)
+                    self._wake(now, greeting)
                 else:
                     self.mode = IDLE
 
@@ -401,7 +395,7 @@ class Behavior:
                 self.mode_until = 0.0
                 speed = 0.0
             if self.mode == NAP and ctx.idle_seconds < 5:
-                self._wake(ctx, "wake")
+                self._wake(now, "wake")
 
         if self.mode == ANNOYED and now >= self.annoyed_until:
             self.mode = IDLE

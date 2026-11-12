@@ -24,19 +24,7 @@ _VT_I4 = 3
 _VT_BOOL = 11
 _VT_ARRAY_R8 = 0x2005
 
-_ole32 = ctypes.WinDLL("ole32")
-_oleaut32 = ctypes.WinDLL("oleaut32")
-_user32 = ctypes.WinDLL("user32", use_last_error=True)
-HRESULT = ctypes.c_long
-
-
-class _GUID(ctypes.Structure):
-    _fields_ = [
-        ("Data1", wintypes.DWORD),
-        ("Data2", wintypes.WORD),
-        ("Data3", wintypes.WORD),
-        ("Data4", ctypes.c_ubyte * 8),
-    ]
+from .com import GUID as _GUID, HRESULT, guid as _guid, release as _release, vcall as _vcall
 
 
 class _VARIANT(ctypes.Structure):
@@ -49,8 +37,9 @@ class _VARIANT(ctypes.Structure):
     ]
 
 
-_ole32.CLSIDFromString.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(_GUID)]
-_ole32.CLSIDFromString.restype = HRESULT
+_ole32 = ctypes.WinDLL("ole32")
+_oleaut32 = ctypes.WinDLL("oleaut32")
+_user32 = ctypes.WinDLL("user32", use_last_error=True)
 _ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
 _ole32.CoInitializeEx.restype = HRESULT
 _ole32.CoUninitialize.argtypes = []
@@ -75,23 +64,6 @@ _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(winty
 _user32.GetWindowThreadProcessId.restype = wintypes.DWORD
 _user32.GetSystemMetrics.argtypes = [ctypes.c_int]
 _user32.GetSystemMetrics.restype = ctypes.c_int
-
-
-def _guid(text: str) -> _GUID:
-    result = _GUID()
-    _ole32.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(result))
-    return result
-
-
-def _vcall(ptr, index, restype, argtypes, *args):
-    table = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
-    func = ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *argtypes)(table[index])
-    return func(ptr, *args)
-
-
-def _release(ptr) -> None:
-    if ptr:
-        _vcall(ptr, 2, ctypes.c_ulong, [])
 
 
 def _variant_i4(value: int) -> _VARIANT:
@@ -198,7 +170,10 @@ class _UiaClient:
             self._com = False
 
     def scan(
-        self, excludes: frozenset[int], hosts: frozenset[int] | None = None
+        self,
+        excludes: frozenset[int],
+        hosts: frozenset[int] | None = None,
+        scale: float = 1.0,
     ) -> list[InputRect]:
         vx = _user32.GetSystemMetrics(76)
         vy = _user32.GetSystemMetrics(77)
@@ -221,10 +196,11 @@ class _UiaClient:
             if right - left < 160 or bottom - top < 60:
                 continue
             for rect in self._edits_of(hwnd, vx, vy, vw, vh):
-                if rect in seen:
+                logical = support.scale_rect(rect, scale)
+                if logical in seen:
                     continue
-                seen.add(rect)
-                found.append((*rect, hwnd))
+                seen.add(logical)
+                found.append((*logical, hwnd))
                 if len(found) >= 64:
                     return found
         return found
@@ -306,6 +282,7 @@ class InputScanner:
         self._rects: list[InputRect] = []
         self._excludes: frozenset[int] = frozenset()
         self._hosts: frozenset[int] | None = None
+        self._scale = 1.0
         self._dirty = False
         self._closed = False
         self._failed = False
@@ -314,13 +291,17 @@ class InputScanner:
         self._thread: threading.Thread | None = None
 
     def request(
-        self, excludes: frozenset[int] = frozenset(), host: int | None = None
+        self,
+        excludes: frozenset[int] = frozenset(),
+        host: int | None = None,
+        scale: float = 1.0,
     ) -> None:
         with self._lock:
             if self._closed or self._failed:
                 return
             self._excludes = frozenset(excludes)
             self._hosts = None if host is None else frozenset({host})
+            self._scale = max(1.0, float(scale))
             self._dirty = True
             thread = self._thread
             start = thread is None or not thread.is_alive()
@@ -364,8 +345,9 @@ class InputScanner:
                     self._dirty = False
                     excludes = self._excludes
                     hosts = self._hosts
+                    scale = self._scale
                 try:
-                    rects = client.scan(excludes, hosts)
+                    rects = client.scan(excludes, hosts, scale)
                 except Exception:
                     log.exception("input scan failed")
                     continue

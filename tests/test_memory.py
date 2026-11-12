@@ -126,3 +126,35 @@ def test_hostile_memory_fields_are_sanitized(tmp_path):
     memory.record_event("click", 1_700_000_000)
     memory.note_line("click", "line-2")
     assert memory.last_lines["click"] == ["line-2"]
+
+
+def test_days_known_keeps_counting_after_recent_list_trims():
+    memory = Memory()
+    start = datetime(2026, 1, 1, 10, 0)
+    for offset in range(450):
+        memory.touch_session((start + timedelta(days=offset)).timestamp())
+    assert len(memory.days_seen) == 400
+    assert memory.days_known == 450
+
+
+def test_roll_adds_a_new_day_during_a_long_session():
+    memory = Memory()
+    start = datetime(2026, 1, 1, 23, 50).timestamp()
+    memory.touch_session(start)
+    memory.roll(start + 20 * 60)
+    assert memory.days_known == 2
+    assert memory.last_seen == start + 20 * 60
+
+
+def test_once_survives_event_log_trimming(tmp_path):
+    memory = Memory()
+    start = datetime(2026, 1, 1, 10, 0).timestamp()
+    memory.mark_once("name_asked", start)
+    for index in range(25):
+        memory.record_event("daily", start + index)
+    assert not memory.has_event("name_asked", 3650, start + 60)
+    assert memory.has_once("name_asked", 3650, start + 60)
+
+    path = tmp_path / "memory.json"
+    save_memory(memory, path)
+    assert load_memory(path).has_once("name_asked", 3650, start + 60)

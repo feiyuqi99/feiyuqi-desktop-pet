@@ -14,7 +14,52 @@ from .care import CareState
 from .outfits import available_ids
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
+_PORTABLE_DATA_DIR = BASE_DIR / "data"
+
+
+def _writable_dir(path: Path) -> bool:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".write-test"
+        probe.write_text("", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def _migrate_data(source: Path, target: Path) -> None:
+    """便携目录不可写时，把已有配置/记忆复制到用户数据目录。"""
+    import shutil
+
+    for name in ("config.json", "memory.json"):
+        old = source / name
+        new = target / name
+        if old.is_file() and not new.exists():
+            try:
+                shutil.copy2(old, new)
+            except OSError:
+                logging.warning("data migration failed: %s -> %s", old, new)
+
+
+def _resolve_data_dir() -> Path:
+    override = os.environ.get("CLAUDE_PET_DATA_DIR") or os.environ.get(
+        "PET_DATA_DIR"
+    )
+    if override:
+        return Path(override).expanduser()
+    if _writable_dir(_PORTABLE_DATA_DIR):
+        return _PORTABLE_DATA_DIR
+    local = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+    if local:
+        fallback = Path(local) / "ClaudePet"
+        if _writable_dir(fallback):
+            _migrate_data(_PORTABLE_DATA_DIR, fallback)
+            return fallback
+    return _PORTABLE_DATA_DIR
+
+
+DATA_DIR = _resolve_data_dir()
 CONFIG_PATH = DATA_DIR / "config.json"
 MEMORY_PATH = DATA_DIR / "memory.json"
 LOG_PATH = DATA_DIR / "pet.log"
@@ -181,6 +226,10 @@ def _load_care(raw: Any) -> CareState:
             values = raw.get(key)
             if isinstance(values, list):
                 setattr(state, key, [value for value in values if isinstance(value, str)])
+        for key in ("next_eye_at", "next_water_at"):
+            value = _finite_float(raw.get(key))
+            if value is not None and value >= 0:
+                setattr(state, key, value)
     return state
 
 

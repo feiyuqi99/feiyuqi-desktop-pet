@@ -518,7 +518,7 @@ class Rig:
         return LayerPose(dx, dy, angle, scale_y, pivot)
 
     def _leg_rig(self, path: Path) -> "LegRig":
-        image = QImage(str(path))
+        image = QImage(str(path)).convertToFormat(QImage.Format_ARGB32)
         fallback = LegRig(
             split=-DRAW_SIZE / 2 + self.spec.canvas * DISPLAY_SCALE / 2,
             hip_y=SLOT.top() + 430 * DISPLAY_SCALE,
@@ -529,9 +529,14 @@ class Rig:
             return fallback
         width, height = image.width(), image.height()
         min_x, max_x, min_y, max_y = width, -1, height, -1
+        # 直接读 ARGB32 的 alpha 字节，比逐像素 pixelColor() 快一个数量级；
+        # 首次加载 rig 的卡顿几乎都在这里。
+        stride = image.bytesPerLine()
+        bits = memoryview(image.constBits()).cast("B")
         for y in range(0, height, 2):
+            row = y * stride
             for x in range(0, width, 2):
-                if image.pixelColor(x, y).alpha() <= 8:
+                if bits[row + x * 4 + 3] <= 8:
                     continue
                 min_x = min(min_x, x)
                 max_x = max(max_x, x)

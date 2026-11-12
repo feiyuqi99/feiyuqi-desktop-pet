@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import random
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import asdict
 from datetime import datetime
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from PySide6.QtCore import QIODevice, QObject, QPoint, QTimer, Qt
@@ -141,6 +144,8 @@ class PetApp(QObject):
         self._followup_token = 0
         self._first_greeted = False
         self._error_shown = False
+        self._tick_error_count = 0
+        self._last_tick_error_log = 0.0
         self._pstate = PerceptionState()
         self._flying = False
         self._vx = 0.0
@@ -156,6 +161,10 @@ class PetApp(QObject):
         self._music_was_active = False
         self._music_started_at = 0.0
         self._save_lock = threading.Lock()
+        self._pending_lock = threading.Lock()
+        self._pending_save: tuple[dict, dict] | None = None
+        self._saving = False
+        self._quitting = False
 
         self.sprites = SpriteLibrary()
         self.sprites.preload(self.config.outfit)
@@ -269,10 +278,33 @@ class PetApp(QObject):
             self.config.home_y = y
 
     def _screen_geometry(self):
-        screen = QGuiApplication.screenAt(self.window.frameGeometry().center())
+        return self._screen_geometry_at(
+            self.window.frameGeometry().center().x(),
+            self.window.frameGeometry().center().y(),
+        )
+
+    def _screen_geometry_at(self, x: float, y: float):
+        screen = QGuiApplication.screenAt(QPoint(int(x), int(y)))
         if screen is None:
             screen = QGuiApplication.primaryScreen()
         return screen.availableGeometry()
+
+    def _dpr(self) -> float:
+        """当前宠物所在屏幕的 Qt 逻辑像素 / Win32 物理像素比例。"""
+        window = self.window
+        try:
+            center = window.frameGeometry().center()
+        except AttributeError:
+            center = QPoint(
+                window.x() + window.width() // 2,
+                window.y() + window.height() // 2,
+            )
+        screen = QGuiApplication.screenAt(center)
+        if screen is None:
+            screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return 1.0
+        return max(1.0, float(screen.devicePixelRatio()))
 
     def _context(self, now: float) -> DialogueContext:
         self._pstate = self.perception.poll(now, manual_quiet=now < self.config.quiet_until)
@@ -316,7 +348,7 @@ class PetApp(QObject):
                 idle_seconds=ctx.idle_seconds,
                 quiet=ctx.quiet or not self.window.isVisible(),
                 mood=self.config.mood,
-                gap=0.0,
+                gap=ctx.gap,
                 pet_x=self.window.x(),
                 screen_left=geometry.left(),
                 screen_right=geometry.right() - self.window.width(),
@@ -400,13 +432,27 @@ class PetApp(QObject):
                 self._save_state()
 
             interval = FLIGHT_MS if self._flying else TICK_MS
-            timer_type = Qt.PreciseTimer if self._flying else Qt.CoarseTimer
+            moving = bool(state.move_speed) or state.action in ("walk", "march")
+            timer_type = (
+                Qt.PreciseTimer
+                if self._flying or moving
+                else Qt.CoarseTimer
+            )
             if self._tick_timer.timerType() != timer_type:
                 self._tick_timer.setTimerType(timer_type)
             if self._tick_timer.interval() != interval:
                 self._tick_timer.setInterval(interval)
         except Exception:
-            logging.exception("tick failed")
+            self._tick_error_count += 1
+            stamp = time.time()
+            if (
+                self._tick_error_count == 1
+                or stamp - self._last_tick_error_log >= 60.0
+            ):
+                logging.exception(
+                    "tick failed (#%d)", self._tick_error_count
+                )
+                self._last_tick_error_log = stamp
             if not self._error_shown:
                 self._error_shown = True
                 self._direct_bubble("……我好像卡住了。")
@@ -502,8 +548,9 @@ class PetApp(QObject):
         if days not in (7, 30, 100):
             return
         event = f"anniversary_{days}"
-        if ctx.quiet or self.memory.has_event(event, 3650, ctx.now):
+        if ctx.quiet or self.memory.has_once(event, 3650, ctx.now):
             return
+        self.memory.mark_once(event, ctx.now)
         self._speak(event, ctx)
 
     def _speak(
@@ -663,10 +710,11 @@ class PetApp(QObject):
         if not self.config.settings.throwable:
             vx = 0.0
             vy = 0.0
-        self.behavior.on_drag_end(now, vx)
+        speed = math.hypot(vx, vy)
+        self.behavior.on_drag_end(now, speed)
         self.memory.add_interaction()
         self._bump_affection()
-        if abs(vx) > 1500:
+        if speed > 1500:
             self.config.mood = change(self.config.mood, -2)
             self.config.mood_updated_at = now
         geometry = self._screen_geometry()
@@ -674,7 +722,10 @@ class PetApp(QObject):
         floor_feet = self._feet_floor(geometry)
         center = self.window.x() + self.window.width() // 2
         inputs = self._inputs()
-        top = support.support_at(center, feet, self._exclude_hwnds(), inputs=inputs)
+        scale = self._dpr()
+        top = support.support_at(
+            center, feet, self._exclude_hwnds(), inputs=inputs, scale=scale
+        )
         if top is not None:
             target = float(top)
         else:
@@ -725,7 +776,7 @@ class PetApp(QObject):
         if now - self._scan_at < interval:
             return
         self._scan_at = now
-        self._scanner.request(self._exclude_hwnds(), host)
+        self._scanner.request(self._exclude_hwnds(), host, scale=self._dpr())
 
     def _inputs(self) -> list[tuple[int, int, int, int, int]]:
         return self._scanner.snapshot()
@@ -740,7 +791,7 @@ class PetApp(QObject):
         if inputs is None:
             inputs = self._inputs()
         return support.surface_below(
-            center, feet + 1, floor_feet, self._exclude_hwnds(), inputs
+            center, feet + 1, floor_feet, self._exclude_hwnds(), inputs, self._dpr()
         )
 
     def _begin_fall(self, now: float, feet: float, floor_feet: float) -> None:
@@ -779,7 +830,11 @@ class PetApp(QObject):
                     center = int(round(x)) + self.window.width() // 2
                     inputs = self._inputs()
                     top = support.support_at(
-                        center, feet, self._exclude_hwnds(), inputs=inputs
+                        center,
+                        feet,
+                        self._exclude_hwnds(),
+                        inputs=inputs,
+                        scale=self._dpr(),
                     )
                     host = (
                         support.input_host_at(center, top, inputs)
@@ -845,6 +900,7 @@ class PetApp(QObject):
             feet,
             self._exclude_hwnds(),
             inputs=inputs,
+            scale=self._dpr(),
         )
         if top is None:
             self._input_host = 0
@@ -859,14 +915,14 @@ class PetApp(QObject):
     def _maybe_name_ask(self, ctx: DialogueContext) -> None:
         if ctx.quiet or self.memory.user_name:
             return
-        if self.memory.has_event("name_asked", 3650, ctx.now):
+        if self.memory.has_once("name_asked", 3650, ctx.now):
             return
         if self.memory.days_known < 3 and self.memory.total_interactions < 20:
             return
         speech = self.dialogue.alert("name_ask", ctx)
         if speech is not None:
             self._handle_speech(speech, 6500)
-            self.memory.record_event("name_asked", ctx.now)
+            self.memory.mark_once("name_asked", ctx.now)
 
     def _direct_bubble(self, text: str) -> None:
         if self.window.isVisible():
@@ -902,6 +958,7 @@ class PetApp(QObject):
         self._save_snapshots(asdict(self.config), asdict(self.memory))
 
     def _save_state_sync(self) -> None:
+        self._stop_async_saves()
         self._sync_position()
         with self._save_lock:
             self._write_snapshots(asdict(self.config), asdict(self.memory))
@@ -920,18 +977,52 @@ class PetApp(QObject):
         self.config.pomodoro.ends_at = self.companion.ends_at
 
     def _save_snapshots(self, config: dict, memory: dict) -> None:
-        if not self._save_lock.acquire(blocking=False):
-            return
-
-        def work() -> None:
-            try:
+        pending_lock = getattr(self, "_pending_lock", None)
+        if pending_lock is None:
+            # 仅测试里的 __new__ 构造对象会走到这里。
+            with self._save_lock:
                 self._write_snapshots(config, memory)
-            except Exception:
-                logging.exception("async save failed")
-            finally:
-                self._save_lock.release()
+            return
+        with pending_lock:
+            if self._quitting:
+                return
+            # 只保留最新快照；写线程忙时不再丢这次保存。
+            self._pending_save = (config, memory)
+            if self._saving:
+                return
+            self._saving = True
+        threading.Thread(target=self._save_worker, daemon=True).start()
 
-        threading.Thread(target=work, daemon=True).start()
+    def _save_worker(self) -> None:
+        try:
+            while True:
+                with self._pending_lock:
+                    if self._quitting:
+                        self._pending_save = None
+                        self._saving = False
+                        return
+                    snapshot = self._pending_save
+                    self._pending_save = None
+                    if snapshot is None:
+                        self._saving = False
+                        return
+                try:
+                    with self._save_lock:
+                        self._write_snapshots(*snapshot)
+                except Exception:
+                    logging.exception("async save failed")
+        except Exception:
+            logging.exception("save worker failed")
+            with self._pending_lock:
+                self._saving = False
+
+    def _stop_async_saves(self) -> None:
+        pending_lock = getattr(self, "_pending_lock", None)
+        if pending_lock is None:
+            return
+        with pending_lock:
+            self._quitting = True
+            self._pending_save = None
 
     def _on_quit(self) -> None:
         try:
@@ -984,9 +1075,16 @@ class PetApp(QObject):
         return menu
 
     def build_context_menu(self):
+        # 右键菜单缓存复用：每次 QMenu(self.window) 都会成为窗口子对象，
+        # 不删除会在长时间运行中不断累积。
+        menu = getattr(self, "_context_menu", None)
+        if menu is not None:
+            return menu
         menu = QMenu(self.window)
         self._style_menu(menu)
         self._populate_menu(menu, full=False)
+        menu.aboutToShow.connect(lambda: self._sync_menu(menu))
+        self._context_menu = menu
         return menu
 
     def _populate_menu(self, menu: QMenu, full: bool) -> None:
@@ -1133,8 +1231,9 @@ class PetApp(QObject):
             chat_group.addAction(item)
             item.triggered.connect(lambda checked=False, value=value: self._set_chattiness(value))
 
-    def _sync_menu(self) -> None:
-        for action in self._all_actions(self._tray_menu):
+    def _sync_menu(self, menu: QMenu | None = None) -> None:
+        menu = menu or self._tray_menu
+        for action in self._all_actions(menu):
             data = action.data()
             if data == "sit":
                 action.setChecked(self.config.settings.sit_reminder)
@@ -1295,10 +1394,13 @@ class PetApp(QObject):
         self._direct_bubble("好，这里就是家。")
 
     def _go_home(self) -> None:
-        geometry = self._screen_geometry()
         home_x = self.config.home_x
         home_y = self.config.home_y
-        if home_x is None or home_y is None:
+        if home_x is not None and home_y is not None:
+            # “家”可能在另一块屏幕上，不能用当前窗口所在屏幕去钳制。
+            geometry = self._screen_geometry_at(home_x, home_y)
+        else:
+            geometry = self._screen_geometry()
             home_x = geometry.right() - self.window.width() - 24
             home_y = geometry.bottom() - self.window.height() - 12
         x = max(geometry.left(), min(home_x, geometry.right() - self.window.width()))
@@ -1374,11 +1476,28 @@ class PetApp(QObject):
 
 
 def configure_logging() -> None:
-    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    handlers: list[logging.Handler] = []
+    targets = [LOG_PATH, Path(tempfile.gettempdir()) / "ClaudePet" / "pet.log"]
+    for target in targets:
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            handlers.append(
+                RotatingFileHandler(
+                    target,
+                    maxBytes=1_000_000,
+                    backupCount=3,
+                    encoding="utf-8",
+                )
+            )
+            break
+        except OSError:
+            continue
+    if not handlers:
+        handlers.append(logging.StreamHandler())
     logging.basicConfig(
-        filename=LOG_PATH,
         level=logging.INFO,
-        encoding="utf-8",
+        handlers=handlers,
+        force=True,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 

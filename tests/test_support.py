@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from pet.support import pick_surface, pick_surface_below, pick_standing_surface
+from pet.support import pick_surface, pick_surface_below, pick_standing_surface, scale_rect
+import pet.support as support
 
 
 def test_pick_nearest_surface_below():
@@ -69,5 +70,17 @@ def test_standing_prefers_nearest_input():
     windows = stack((0, 100, 900, 1000))
     inputs = [(100, 600, 400, 640, 1), (100, 602, 400, 642, 1)]
     assert pick_standing_surface(windows, inputs, 200, 603) == 602
+
+
+def test_scale_rect_converts_native_pixels_to_qt_logical_pixels():
+    assert scale_rect((150, 150, 450, 375), 1.5) == (100, 100, 300, 250)
+    assert scale_rect((10, 20, 30, 40), 1.0) == (10, 20, 30, 40)
+
+
+def test_window_stack_applies_scale(monkeypatch):
+    monkeypatch.setattr(support, "_windows", lambda exclude: [(1, (10, 10, 20, 20))])
+    monkeypatch.setattr(support, "_cloaked", lambda hwnd: False)
+    monkeypatch.setattr(support, "_visual_rect", lambda hwnd: (150, 150, 450, 375))
+    assert support._window_stack(frozenset(), 1.5) == [(1, (100, 100, 300, 250))]
 
 
