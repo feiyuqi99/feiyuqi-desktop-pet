@@ -1,0 +1,67 @@
+# 小橘桌宠
+
+一个 Windows 桌面宠物：PySide6 负责窗口与绘制，行为/对话/记忆/物理各自独立，尽量不联网、不截图。
+
+## 运行
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+也可以双击 `启动桌宠.bat`。程序会尽量保持单实例；再次启动只会把已有窗口叫出来。
+
+## 测试
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+开发依赖（pytest / Pillow / numpy）只用于测试和 `tools/` 下的素材构建；运行桌宠本身只需要 PySide6。
+
+## 数据位置
+
+默认优先使用项目下的 `data/`（便携模式）：
+
+- `config.json`：窗口位置、装扮、设置、番茄钟、关怀计时
+- `memory.json`：认识天数、亲密度、每日统计、一次性事件
+- `pet.log`：运行日志（1 MB 轮转，保留 3 份）
+
+如果项目目录不可写，会自动回退到 `%LOCALAPPDATA%\ClaudePet`，并把已有的配置/记忆复制过去。也可以用环境变量 `CLAUDE_PET_DATA_DIR` 指定数据目录。
+
+## 操作
+
+- 单击不同部位：摸头、戳脸、拍手、拍裙子、踩脚，反应不同。
+- 拖动：可以甩出去；设置里可关闭“允许甩抛”。
+- 右键：换装、做动作、专注计时、起名、记住位置、回到原位、安静 30 分钟等。
+- 托盘图标：显示/隐藏、退出。
+
+## 目录
+
+```
+pet/
+  app.py          应用编排、菜单、存档、托盘
+  window.py       宠物窗口、表情/道具/动作特效绘制
+  behavior.py     状态机（idle/wander/nap/action/drag/fall）
+  actions.py      动作注册表（菜单、时长、表情、特效）
+  actionclip.py   动作关键帧
+  frameanim.py    便服逐帧 idle/walk
+  rig.py          分层骨骼与弹簧动画
+  support.py      Windows 窗口/输入框支撑面检测
+  uia.py          UI Automation 输入框扫描
+  physics.py      抛掷/落地纯函数
+  memory.py       记忆账本
+  dialogue.py     台词选择与频率控制
+  lines/          台词库
+tools/            素材构建脚本（Blender/Pillow/numpy）
+tests/            pytest 回归测试
+```
+
+## 说明
+
+- 目前是 Windows 专用实现：`support.py`、`uia.py`、`audio.py`、`perception.py` 使用 Win32/COM。
+- 高 DPI 下会把 Win32 物理像素换算成 Qt 逻辑像素；多屏不同 DPI 时按宠物所在屏幕的比例换算。
+- 便服走路使用 `assets/sprites/casual/anim/` 的逐帧动画；其它动作使用 `assets/rig/` 的分层 rig。

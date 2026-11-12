@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-desktop-pet"
+version = "0.1.0"
+description = "A small Windows desktop companion built with PySide6"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PySide6==6.11.0"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9",
+    "Pillow>=12",
+    "numpy>=2",
+    "ruff>=0.6",
+]
+tools = [
+    "Pillow>=12",
+    "numpy>=2",
+]
+
+[project.scripts]
+claude-pet = "pet.app:main"
+
+[tool.setuptools.packages.find]
+include = ["pet*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
