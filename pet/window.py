@@ -68,7 +68,9 @@ class PetWindow(QWidget):
         self._drag_offset = QPoint()
         self._moves: deque[tuple[float, QPoint]] = deque()
         self._rig_library = RigLibrary()
-        self._rig = self._rig_library.get(self.outfit)
+        # 初始 rig 由 set_outfit/App 决定；不要在构造函数里固定加载 maid，
+        # 否则配置是便服时会白解码一套 rig。
+        self._rig = None
         self._frame_anim = FrameAnimation()
         self._last_paint = time.monotonic()
 
@@ -271,8 +273,14 @@ class PetWindow(QWidget):
         )
         anim_mode = self._frame_anim.mode_for(self.outfit, state)
         if anim_mode is not None:
-            self._frame_anim.advance(dt, anim_mode)
+            self._frame_anim.advance(dt, anim_mode, state.move_speed)
             self._frame_anim.draw(painter, anim_mode)
+            # 特效按 512 sprite 坐标绘制；逐帧画布是另一套坐标，先换回 sprite 空间。
+            painter.save()
+            painter.scale(DISPLAY_SCALE, DISPLAY_SCALE)
+            painter.translate(-SPRITE_FEET_X, -SPRITE_FEET_Y)
+            self._draw_action_fx(painter, state)
+            painter.restore()
         elif self._rig is not None:
             self._rig.draw(
                 painter,
@@ -337,62 +345,97 @@ class PetWindow(QWidget):
             painter.drawArc(QRectF(hand_x - 36, hand_y + 18, 28, 28), 60 * 16, 60 * 16)
             painter.restore()
 
+    def _fx_hand(self) -> tuple[float, float] | None:
+        """动作特效的手部锚点；手臂没抬起来时返回 None，让特效回到头部。"""
+        if self._rig is None:
+            return None
+        motion = self._rig.motion
+        if motion.arm.value < 0.2 and motion.clip.arm < 0.2:
+            return None
+        return self._hand_anchor()
+
+    def _fx_mid_hand(self) -> tuple[float, float] | None:
+        hand = self._fx_hand()
+        second = self._second_hand_anchor()
+        if hand is not None and second is not None:
+            return ((hand[0] + second[0]) / 2.0, (hand[1] + second[1]) / 2.0)
+        return hand
+
     def _draw_action_fx(self, painter: QPainter, state: PetState) -> None:
         spec = ALL_ACTIONS.get(state.action)
         if spec is None or not spec.effect:
             return
         now = time.monotonic()
         effect = spec.effect
+        # 表情和动作特效都画同一符号时会叠成两个问号/感叹号/腮红。
+        if effect == "question" and state.expression == "confused":
+            return
+        if effect == "exclaim" and state.expression == "surprised":
+            return
+        if effect == "blush" and state.expression in ("shy", "blush"):
+            return
         bob = math.sin(now * 2.6) * 4.0
-        raised = self._rig is not None and self._rig.motion.arm.value > 0.5
-        hand_x, hand_y = self._hand_anchor() if raised else (0.0, 0.0)
+        hand = self._fx_hand()
+        mid = self._fx_mid_hand()
+        head = (306.0, 96.0)
+        anchor = mid or hand or head
         painter.save()
         if effect == "heart":
-            self._heart(painter, 404, 128 + bob * 0.4, 46.0, 240)
+            x, y = anchor
+            self._heart(painter, x, y - 28 + bob * 0.4, 46.0, 240)
         elif effect in ("note", "music"):
+            x, y = anchor
             for index in range(2):
-                x = 398 + index * 26
-                y = 112 + bob + index * 18
+                note_x = x + 4 + index * 24
+                note_y = y - 46 + bob + index * 16
                 painter.setPen(QPen(QColor(190, 110, 60, 240), 4))
                 painter.setBrush(QColor(215, 135, 70, 240))
-                painter.drawEllipse(QRectF(x - 10, y + 14, 18, 14))
-                painter.drawLine(QPointF(x + 7, y + 16), QPointF(x + 7, y - 10))
-                painter.drawLine(QPointF(x + 7, y - 10), QPointF(x + 22, y - 2))
+                painter.drawEllipse(QRectF(note_x - 10, note_y + 14, 18, 14))
+                painter.drawLine(QPointF(note_x + 7, note_y + 16), QPointF(note_x + 7, note_y - 10))
+                painter.drawLine(QPointF(note_x + 7, note_y - 10), QPointF(note_x + 22, note_y - 2))
         elif effect == "question":
-            painter.setPen(QColor(235, 200, 90, 245))
-            painter.setFont(QFont("Microsoft YaHei UI", 58, QFont.Bold))
-            painter.drawText(QPointF(388, 156 + bob), "?")
+            self._symbol_question(painter, head[0], 70.0)
         elif effect == "exclaim":
-            painter.setPen(QColor(235, 120, 90, 245))
-            painter.setFont(QFont("Microsoft YaHei UI", 58, QFont.Bold))
-            painter.drawText(QPointF(392, 156 + bob), "!")
+            self._symbol_exclaim(painter, head[0], 66.0)
         elif effect == "drop":
-            self._drop(painter, 402, 138 + bob, 16, QColor(120, 200, 255, 230))
-            self._drop(painter, 424, 168, 11, QColor(150, 215, 255, 210))
+            if state.action == "umbrella":
+                for x, y, size in ((214, 124, 15), (290, 146, 11), (326, 112, 9)):
+                    self._drop(painter, x, y + bob * 0.3, size, QColor(120, 200, 255, 225))
+            elif hand is not None:
+                hand_x, hand_y = hand
+                self._drop(painter, hand_x - 4, hand_y - 30 + bob * 0.3, 14, QColor(120, 200, 255, 230))
+                self._drop(painter, hand_x + 12, hand_y - 16 + bob * 0.2, 9, QColor(150, 215, 255, 205))
+            else:
+                self._drop(painter, 402, 138 + bob, 16, QColor(120, 200, 255, 230))
+                self._drop(painter, 424, 168, 11, QColor(150, 215, 255, 210))
         elif effect == "bubble":
+            bubble_x, bubble_y = hand or (300.0, 190.0)
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(250, 250, 250, 225))
             for index in range(3):
                 phase = (now * 1.4 + index * 0.3) % 1.0
                 size = 8 + index * 3
                 painter.drawEllipse(
-                    QRectF(400 + index * 12, 190 - phase * 40, size, size)
+                    QRectF(bubble_x - 8 + index * 10, bubble_y - 18 - phase * 38, size, size)
                 )
         elif effect == "dust":
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(210, 190, 160, 225))
-            for dx, dy in ((-40, 250), (44, 262), (-18, 300), (30, 306)):
-                painter.drawEllipse(QRectF(256 + dx, dy + bob, 7, 7))
+            painter.setBrush(QColor(210, 190, 160, 235))
+            # 精灵坐标里脚底在 y=500；尘土要落在脚边，不是胸口。
+            for dx, dy, size in ((-46, 468, 8), (46, 476, 10), (-20, 494, 6), (30, 500, 7)):
+                painter.drawEllipse(QRectF(256 + dx, dy + bob, size, size))
         elif effect == "dots":
+            dot_x, dot_y = hand or head
             painter.setPen(Qt.NoPen)
             for index in range(3):
                 alpha = 120 + int(110 * ((now * 2 + index * 0.3) % 1.0))
                 painter.setBrush(QColor(120, 90, 66, alpha))
-                painter.drawEllipse(QRectF(398 + index * 14, 156, 8, 8))
+                painter.drawEllipse(QRectF(dot_x - 10 + index * 14, dot_y - 40 + bob, 8, 8))
         elif effect == "arrow":
-            if raised:
-                start = QPointF(hand_x + 16, hand_y - 14)
-                tip = QPointF(hand_x + 58, hand_y - 46)
+            if hand is not None:
+                hand_x, hand_y = hand
+                start = QPointF(hand_x + 14, hand_y - 16)
+                tip = QPointF(hand_x + 60, hand_y - 52)
             else:
                 start = QPointF(392, 160)
                 tip = QPointF(436, 122)
@@ -406,12 +449,13 @@ class PetWindow(QWidget):
             arrow.closeSubpath()
             painter.drawPath(arrow)
         elif effect == "cloud":
+            cloud_x, cloud_y = head[0], 40.0
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(230, 230, 235, 200))
+            painter.setBrush(QColor(166, 154, 140, 230))
             for index in range(3):
                 phase = (now * 0.9 + index * 0.25) % 1.0
                 painter.drawEllipse(
-                    QRectF(396 + phase * 26, 158 - phase * 30, 16, 12)
+                    QRectF(cloud_x - 34 + phase * 42, cloud_y - 8 - phase * 26, 16, 12)
                 )
         elif effect == "blush":
             painter.setPen(Qt.NoPen)
@@ -423,22 +467,81 @@ class PetWindow(QWidget):
             painter.setBrush(QColor(240, 110, 132, 155))
             painter.drawEllipse(QRectF(296, 205, 26, 14))
         elif effect == "zzz":
+            z_x, z_y = head[0], 52.0
             painter.setPen(QColor(235, 235, 245, 240))
             font = QFont("Microsoft YaHei UI", 30, QFont.Bold)
             painter.setFont(font)
-            painter.drawText(QPointF(390, 130), "Z")
+            painter.drawText(QPointF(z_x - 6, z_y), "Z")
             font.setPointSize(22)
             painter.setFont(font)
-            painter.drawText(QPointF(412, 100 + bob), "z")
+            painter.drawText(QPointF(z_x + 20, z_y - 24 + bob), "z")
             font.setPointSize(16)
             painter.setFont(font)
-            painter.drawText(QPointF(430, 74 + bob * 1.4), "z")
+            painter.drawText(QPointF(z_x + 40, z_y - 48 + bob * 1.4), "z")
         elif effect == "star":
-            for x, y, size in ((400, 126, 30.0), (426, 152, 20.0), (378, 104, 16.0)):
-                self._sparkle(painter, x, y + bob * 0.5, size, 240)
+            star_x, star_y = anchor
+            self._sparkle(painter, star_x - 26, star_y - 10 + bob, 13.0, 210)
+            self._sparkle(painter, star_x + 24, star_y + 8 + bob, 10.0, 180)
+            painter.translate(star_x, star_y + bob)
+            painter.setPen(QPen(QColor(210, 156, 60, 245), 2.2))
+            painter.setBrush(QColor(250, 214, 118, 252))
+            star = QPainterPath()
+            for index in range(10):
+                angle = -math.pi / 2 + index * math.pi / 5
+                radius = 17.0 if index % 2 == 0 else 7.4
+                point = QPointF(math.cos(angle) * radius, math.sin(angle) * radius)
+                if index == 0:
+                    star.moveTo(point)
+                else:
+                    star.lineTo(point)
+            star.closeSubpath()
+            painter.drawPath(star)
         elif effect == "sparkle":
-            for x, y, size in ((402, 124, 26.0), (428, 150, 18.0)):
-                self._sparkle(painter, x, y + bob * 0.4, size, 240)
+            spark_x, spark_y = anchor
+            for index, (offset_x, offset_y, size) in enumerate(
+                ((0, -28, 24.0), (20, -6, 16.0), (-18, -10, 13.0))
+            ):
+                phase = (now * 1.1 + index * 0.4) % 1.0
+                self._sparkle(
+                    painter,
+                    spark_x + offset_x + math.sin(now * 2.6 + index) * 3,
+                    spark_y + offset_y - phase * 8,
+                    size * (1.0 - phase * 0.15),
+                    int(240 * (1.0 - phase * 0.4)),
+                )
+        painter.restore()
+
+    def _symbol_question(self, painter: QPainter, x: float, y: float) -> None:
+        """矢量问号：不依赖系统字体，也不会在不同机器上变成方块。"""
+        painter.save()
+        painter.translate(x, y)
+        path = QPainterPath()
+        path.moveTo(-13, -10)
+        path.cubicTo(-13, -30, 14, -30, 14, -10)
+        path.cubicTo(14, 2, 0, 2, 0, 14)
+        for color, width in ((QColor(255, 248, 238, 245), 9), (QColor(216, 154, 62, 250), 5)):
+            pen = QPen(color, width)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
+            painter.drawPath(path)
+        painter.setPen(QPen(QColor(255, 248, 238, 245), 7))
+        painter.setBrush(QColor(216, 154, 62, 250))
+        painter.drawEllipse(QRectF(-4, 24, 8, 8))
+        painter.restore()
+
+    def _symbol_exclaim(self, painter: QPainter, x: float, y: float) -> None:
+        painter.save()
+        painter.translate(x, y)
+        for color, width in ((QColor(255, 248, 238, 245), 11), (QColor(226, 108, 78, 250), 6)):
+            pen = QPen(color, width)
+            pen.setCapStyle(Qt.RoundCap)
+            painter.setPen(pen)
+            painter.drawLine(QPointF(0, -26), QPointF(0, 10))
+        painter.setPen(QPen(QColor(255, 248, 238, 245), 7))
+        painter.setBrush(QColor(226, 108, 78, 250))
+        painter.drawEllipse(QRectF(-5, 20, 10, 10))
         painter.restore()
 
     def _wrist_angle(self, factor: float = 1.0) -> float:
@@ -551,9 +654,10 @@ class PetWindow(QWidget):
             painter.drawLine(QPointF(0, -4), QPointF(0, 22))
         elif prop == "umbrella":
             hand_x, hand_y = self._hand_anchor()
-            top_x, top_y = hand_x - 20, 70
+            # 伞面罩在头顶，伞杆从右手上到伞面右侧，避免斜穿脸部。
+            top_x, top_y = 276.0, 70.0
             painter.setPen(QPen(QColor(110, 75, 50, 235), 5))
-            painter.drawLine(QPointF(hand_x, hand_y - 6), QPointF(top_x + 8, top_y + 16))
+            painter.drawLine(QPointF(hand_x, hand_y - 6), QPointF(top_x + 40, top_y + 20))
             painter.setBrush(Qt.NoBrush)
             handle = QPainterPath()
             handle.moveTo(hand_x, hand_y - 6)
@@ -757,9 +861,7 @@ class PetWindow(QWidget):
             painter.drawLine(QPointF(180, 42), QPointF(214, 42))
             painter.drawLine(QPointF(180, 84), QPointF(214, 84))
         elif expression == "surprised":
-            painter.setPen(QColor(255, 248, 238, 240))
-            painter.setFont(QFont("Microsoft YaHei UI", 34, QFont.Bold))
-            painter.drawText(QPointF(296, 46), "!")
+            self._symbol_exclaim(painter, 306, 58)
         elif expression == "sparkle":
             hand = self._raised_hand()
             if hand is not None:

@@ -18,6 +18,7 @@ from pet.actions import (
     menu_groups,
     raise_arm_actions,
 )
+from pet.actionclip import CLIPS
 from pet.behavior import Behavior, BehaviorContext
 from pet.lines import LINES
 
@@ -72,6 +73,13 @@ def test_raise_arm_registry_matches_expected_actions():
     raised = raise_arm_actions()
     assert {"wave", "stretch", "umbrella", "v_sign", "point"} <= raised
     assert "read" not in raised
+
+
+def test_every_menu_action_has_a_clip_and_visible_effect():
+    assert set(ALL_ACTIONS) == set(CLIPS)
+    for spec in ALL_ACTIONS.values():
+        assert spec.effect, spec.id
+        assert CLIPS[spec.id].frames, spec.id
 
 
 def test_behavior_runs_every_new_action():

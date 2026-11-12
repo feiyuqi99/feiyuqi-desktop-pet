@@ -46,6 +46,32 @@ def key_green(im: Image.Image) -> Image.Image:
     return Image.fromarray(np.dstack([fg, alpha]).astype(np.uint8), "RGBA")
 
 
+def resize_rgba(im: Image.Image, size: tuple[int, int]) -> Image.Image:
+    """预乘 alpha 后再缩放，避免透明像素的 RGB 被插值到边缘形成彩边。
+
+    walk_left.png 的背景 alpha=0，但 RGB 是紫色噪点；直接 LANCZOS 会把
+    这些颜色混进发梢，画面上就是一圈品红光点。
+    """
+    a = np.asarray(im.convert("RGBA")).astype(np.float32)
+    alpha = a[..., 3:4] / 255.0
+    premultiplied = np.concatenate([a[..., :3] * alpha, a[..., 3:4]], axis=2)
+    resized = np.asarray(
+        Image.fromarray(premultiplied.astype(np.uint8), "RGBA").resize(
+            size, Image.LANCZOS
+        )
+    ).astype(np.float32)
+    out_alpha = resized[..., 3:4] / 255.0
+    rgb = np.where(
+        out_alpha > 0.0,
+        resized[..., :3] / np.maximum(out_alpha, 1e-6),
+        0.0,
+    )
+    return Image.fromarray(
+        np.dstack([np.clip(rgb, 0, 255), resized[..., 3:4]]).astype(np.uint8),
+        "RGBA",
+    )
+
+
 def bands(im: Image.Image) -> list[tuple[int, int]]:
     cols = (np.asarray(im)[..., 3] > 8).any(axis=0)
     out, start = [], None
@@ -83,7 +109,7 @@ def place(art: Image.Image, factor: float = 1.0) -> tuple[Image.Image, dict]:
     x = round(CANVAS_W / 2 - w / 2)
     y = GROUND - h
     canvas = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
-    canvas.alpha_composite(art.resize((w, h), Image.LANCZOS), (x, y))
+    canvas.alpha_composite(resize_rgba(art, (w, h)), (x, y))
     return canvas, {"x": x, "y": y, "w": w, "h": h}
 
 

@@ -9,7 +9,8 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from pet.animation import WINK_BOX, SpriteLibrary
-from pet.behavior import PetState
+from pet.behavior import Behavior, PetState
+from pet.actions import ALL_ACTIONS
 from pet.outfits import available_ids
 from pet.rig import RigLibrary
 from pet.window import PetWindow
@@ -124,3 +125,21 @@ def test_casual_without_rig_falls_back(tmp_path):
     window.set_outfit("casual")
     assert window._rig is None
     assert opaque_count(render(window)) > 1000
+
+
+def test_every_menu_action_renders_a_visible_pet():
+    sprites = SpriteLibrary()
+    sprites.preload()
+    window = PetWindow(sprites)
+    props = Behavior().action_props
+    for outfit in ("maid", "casual"):
+        window.set_outfit(outfit)
+        for spec in ALL_ACTIONS.values():
+            window.apply_state(
+                PetState(
+                    action=spec.id,
+                    expression=spec.expression,
+                    prop=spec.id if spec.id in props else "",
+                )
+            )
+            assert opaque_count(render(window)) > 800, (outfit, spec.id)

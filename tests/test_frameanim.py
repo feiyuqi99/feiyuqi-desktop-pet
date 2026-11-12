@@ -28,6 +28,7 @@ def test_mode_selection_falls_back_for_actions_and_expressions():
     assert anim.mode_for("casual", PetState()) == "idle"
     assert anim.mode_for("casual", PetState(action="walk")) == "walk"
     assert anim.mode_for("casual", PetState(action="march")) == "walk"
+    assert anim.mode_for("casual", PetState(action="walk", expression="happy")) == "walk"
     assert anim.mode_for("casual", PetState(move_speed=60.0)) == "walk"
     assert anim.mode_for("casual", PetState(action="wave")) is None
     assert anim.mode_for("casual", PetState(frame="happy")) is None

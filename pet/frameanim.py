@@ -28,11 +28,20 @@ WALK_STEP = 0.15
 
 class FrameAnimation:
     def __init__(self, folder: Path | None = None) -> None:
-        base = folder or FRAME_DIR
-        self._idle = self._load(base, "idle", 2)
-        self._walk = self._load(base, "walk", 4)
+        self._folder = folder or FRAME_DIR
+        self._idle: list[QPixmap] = []
+        self._walk: list[QPixmap] = []
+        self._loaded = False
         self._mode = ""
         self._t = 0.0
+        self._step = WALK_STEP
+
+    def _ensure_loaded(self) -> None:
+        if self._loaded:
+            return
+        self._loaded = True
+        self._idle = self._load(self._folder, "idle", 2)
+        self._walk = self._load(self._folder, "walk", 4)
 
     @staticmethod
     def _load(folder: Path, prefix: str, count: int) -> list[QPixmap]:
@@ -45,12 +54,14 @@ class FrameAnimation:
 
     @property
     def available(self) -> bool:
+        self._ensure_loaded()
         return bool(self._idle and self._walk)
 
     def frame_count(self, mode: str) -> int:
         return len(self._frames(mode))
 
     def _frames(self, mode: str) -> list[QPixmap]:
+        self._ensure_loaded()
         return self._walk if mode == "walk" else self._idle
 
     def mode_for(self, outfit: str, state: PetState) -> str | None:
@@ -58,9 +69,15 @@ class FrameAnimation:
             return None
         if state.mode in ("sleep", "nap", "drag", "fall"):
             return None
-        if state.zzz or state.frame == "happy" or state.expression != "neutral":
+        if state.zzz or state.frame == "happy":
             return None
-        if state.action in ("walk", "march") or abs(state.move_speed) > 1.5:
+        # “走两步/踏步”本身就是走路动作，即使 Behavior 给它配了 happy
+        # 表情，也应该继续用逐帧走路，避免切回 rig 造成画风跳变。
+        if state.action in ("walk", "march"):
+            return "walk"
+        if state.expression != "neutral":
+            return None
+        if abs(state.move_speed) > 1.5:
             return "walk"
         if state.action == "":
             return "idle"
@@ -70,19 +87,27 @@ class FrameAnimation:
         self._mode = ""
         self._t = 0.0
 
-    def advance(self, dt: float, mode: str) -> None:
+    def advance(self, dt: float, mode: str, speed: float = 0.0) -> None:
         if mode != self._mode:
             self._mode = mode
             self._t = 0.0
         else:
             self._t += max(0.0, dt)
+        if mode == "walk":
+            # 迈步频率跟移动速度走，避免慢走时脚步“拖地”、快走时像滑行。
+            pace = abs(speed)
+            self._step = (
+                WALK_STEP
+                if pace < 1.0
+                else max(0.11, min(0.20, WALK_STEP * 60.0 / pace))
+            )
 
     def _index(self, mode: str) -> int:
         frames = self._frames(mode)
         if not frames:
             return 0
         if mode == "walk":
-            return int(self._t / WALK_STEP) % len(frames)
+            return int(self._t / self._step) % len(frames)
         total = sum(IDLE_DURATIONS)
         elapsed = self._t % total
         return min(1 if elapsed >= IDLE_DURATIONS[0] else 0, len(frames) - 1)
