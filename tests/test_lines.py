@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 
+from pet.actions import ALL_ACTIONS
 from pet.lines import FOLLOWUPS, L, LINES, Line, lines_for
 
 MAX_LENGTH = 34
@@ -103,6 +104,7 @@ REQUIRED_EVENTS = {
     "action_read",
     "outfit_change",
 }
+REQUIRED_EVENTS |= {f"action_{spec.id}" for spec in ALL_ACTIONS.values()}
 
 
 def test_library_reaches_about_a_thousand_new_lines():

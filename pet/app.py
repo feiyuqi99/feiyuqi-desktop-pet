@@ -15,6 +15,7 @@ from PySide6.QtGui import QActionGroup, QFont, QGuiApplication, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QSystemTrayIcon
 
+from .actions import menu_groups
 from .animation import FEET_Y, SpriteLibrary
 from .audio import AudioMonitor, MusicState
 from .behavior import Behavior, BehaviorContext
@@ -37,6 +38,7 @@ from .mood import change, decay, label as mood_label
 from .outfits import available_ids, available_outfits
 from .perception import Perception, PerceptionState, time_band
 from .persona import pet_name
+from .review import ReviewCard, summarize
 from .window import PetWindow
 from .uia import InputScanner
 from . import support
@@ -166,6 +168,7 @@ class PetApp(QObject):
         self.window.interacted.connect(self._on_interacted)
 
         self.bubble = BubbleManager()
+        self.review = ReviewCard()
         self.dialogue = DialogueEngine(LINES, self.memory)
         self.behavior = Behavior()
         self.perception = Perception(enabled=self.config.settings.perception)
@@ -331,6 +334,7 @@ class PetApp(QObject):
                 self._step_flight(dt, now, geometry)
             self._check_support(now, geometry)
             self.window.apply_state(state)
+            self._track_companion(now, dt)
             if self.window.isVisible():
                 self.bubble.follow(self.window.frameGeometry(), geometry)
             elif self.bubble.busy or self.bubble.bubble.isVisible():
@@ -406,6 +410,21 @@ class PetApp(QObject):
             if not self._error_shown:
                 self._error_shown = True
                 self._direct_bubble("……我好像卡住了。")
+
+    def _track_companion(self, now: float, dt: float) -> None:
+        """只在窗口可见时给今天记时长；隐藏就停表。"""
+        if dt > 0 and self.window.isVisible():
+            self.memory.add_seconds(now, dt)
+
+    def _track_click(self, now: float, part: str) -> None:
+        if part == "head":
+            self.memory.count_pat(now)
+        else:
+            self.memory.count_poke(now)
+
+    def _track_alert(self, alert: Alert | CareAlert, now: float) -> None:
+        if alert.kind == "pomo_end":
+            self.memory.count_focus(now)
 
     def _startup_greeting(self) -> None:
         if self._first_greeted:
@@ -509,6 +528,7 @@ class PetApp(QObject):
         if not self.window.isVisible():
             return
         self.bubble.enqueue(speech.text, hold, speech.delay_ms, priority)
+        self.memory.count_chat(time.time())
         if speech.followup:
             token = self._followup_token
             QTimer.singleShot(
@@ -544,6 +564,7 @@ class PetApp(QObject):
             self.config.mood = change(self.config.mood, 8)
             self.config.mood_updated_at = ctx.now
             self.memory.bump_affection(3)
+            self._track_alert(alert, ctx.now)
         if alert.kind.startswith("pomo"):
             self.config.pomodoro.phase = self.companion.phase
             self.config.pomodoro.ends_at = self.companion.ends_at
@@ -574,6 +595,7 @@ class PetApp(QObject):
         self._on_interacted()
         self.behavior.on_click(now, part)
         self.memory.add_interaction()
+        self._track_click(now, part)
         self._bump_affection()
         self.config.mood = change(self.config.mood, PART_MOOD.get(part, 2))
         self.config.mood_updated_at = now
@@ -850,6 +872,22 @@ class PetApp(QObject):
         if self.window.isVisible():
             self.bubble.enqueue(text, 3000)
 
+    def _hide_review(self) -> None:
+        review = getattr(self, "review", None)
+        if review is not None:
+            review.hide()
+
+    def _open_review(self) -> None:
+        if self.review.isVisible():
+            self.review.hide()
+            return
+        now = time.time()
+        data = summarize(self.memory, now)
+        if self.window.isVisible():
+            self.bubble.enqueue(data.opening, 4600, priority=True)
+        self.review.show_review(data)
+        self.review.move_near(self.window.frameGeometry(), self._screen_geometry())
+
     def _update_tooltip(self) -> None:
         text = f"{pet_name(self.memory)} · {mood_label(self.config.mood)} · 认识第 {self.memory.days_known} 天"
         if self.companion.phase != "idle":
@@ -922,6 +960,7 @@ class PetApp(QObject):
             self._vy = 0.0
             self.window.hide()
             self.bubble.hide()
+            self._hide_review()
         else:
             self.window.show_pet()
             self.window.raise_()
@@ -955,23 +994,19 @@ class PetApp(QObject):
         action.triggered.connect(lambda: self._on_clicked("head"))
         action = menu.addAction("说句话")
         action.triggered.connect(self._say_something)
+        action = menu.addAction("今天陪得怎么样")
+        action.triggered.connect(self._open_review)
 
         action_menu = menu.addMenu("做点什么")
         self._style_menu(action_menu)
-        for label, kind in (
-            ("伸个懒腰", "stretch"),
-            ("东张西望", "look"),
-            ("招招手", "wave"),
-            ("打个哈欠", "yawn"),
-            ("喝口水", "drink"),
-            ("吃点心", "eat"),
-            ("撑会儿伞", "umbrella"),
-            ("看会儿书", "read"),
-        ):
-            item = action_menu.addAction(label)
-            item.triggered.connect(
-                lambda checked=False, kind=kind: self._do_action(kind)
-            )
+        for group_label, specs in menu_groups():
+            group_menu = action_menu.addMenu(group_label)
+            self._style_menu(group_menu)
+            for spec in specs:
+                item = group_menu.addAction(spec.label)
+                item.triggered.connect(
+                    lambda checked=False, kind=spec.id: self._do_action(kind)
+                )
 
         outfit_menu = menu.addMenu("换衣服")
         self._style_menu(outfit_menu)
@@ -1304,6 +1339,7 @@ class PetApp(QObject):
             return
         old_name = self.memory.pet_name
         now = time.time()
+        self._hide_review()
         self.memory = Memory(pet_name=old_name)
         self.memory.touch_session(now)
         self.memory.mark_greeted(now)
@@ -1321,6 +1357,7 @@ class PetApp(QObject):
     def _finish_exit(self) -> None:
         self._save_state_sync()
         self.bubble.hide()
+        self._hide_review()
         self.window.hide()
         self.tray.hide()
         self.qt_app.quit()
@@ -1330,6 +1367,7 @@ class PetApp(QObject):
         if not restart.spawn(os.getpid()):
             return
         self.bubble.hide()
+        self._hide_review()
         self.window.hide()
         self.tray.hide()
         self.qt_app.quit()

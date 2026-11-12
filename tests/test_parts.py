@@ -30,7 +30,7 @@ def test_shrunk_geometry():
     assert DISPLAY_SCALE == 0.4
     assert DRAW_SIZE == 204.8
     assert WINDOW_WIDTH == 248
-    assert WINDOW_HEIGHT == 216
+    assert WINDOW_HEIGHT == 256
     assert FEET_X == 124
     assert FEET_X - DRAW_SIZE / 2 >= 0
     assert FEET_X + DRAW_SIZE / 2 <= WINDOW_WIDTH

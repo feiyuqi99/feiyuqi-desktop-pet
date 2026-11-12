@@ -216,6 +216,28 @@ def test_quiet_blocks_wander():
     assert abs(state.move_speed) == 60.0
 
 
+def test_walk_faces_the_way_it_moves():
+    seen = set()
+    for seed in range(40):
+        b = Behavior(random.Random(seed))
+        assert b.start_action("walk", DAY)
+        state = b.tick(ctx(DAY + 0.1))
+        assert state.mode == behavior.ACTION
+        assert state.move_speed != 0.0
+        assert state.facing == (1 if state.move_speed > 0 else -1)
+        seen.add(state.facing)
+    assert seen == {1, -1}
+
+
+def test_walk_stops_when_the_action_ends():
+    b = Behavior(random.Random(3))
+    b.start_action("walk", DAY)
+    assert b.tick(ctx(DAY + 0.1)).move_speed != 0.0
+    state = b.tick(ctx(DAY + 5.0))
+    assert state.mode == behavior.IDLE
+    assert state.move_speed == 0.0
+
+
 def test_blink_frame():
     b = Behavior(random.Random(7))
     b.tick(ctx(DAY))

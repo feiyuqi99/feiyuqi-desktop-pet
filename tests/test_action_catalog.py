@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import os
+import random
+from datetime import datetime
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from collections import Counter
+
+from pet import behavior
+from pet.actions import (
+    ALL_ACTIONS,
+    GROUPS,
+    LEGACY_ACTIONS,
+    NEW_ACTIONS,
+    WALK_ACTION,
+    menu_groups,
+    raise_arm_actions,
+)
+from pet.behavior import Behavior, BehaviorContext
+from pet.lines import LINES
+
+DAY = datetime(2026, 1, 5, 10, 0).timestamp()
+
+
+def ctx(now: float) -> BehaviorContext:
+    return BehaviorContext(
+        now=now,
+        time_band="morning",
+        activity="coding",
+        idle_seconds=0.0,
+        quiet=False,
+        mood=70,
+        gap=0.0,
+        pet_x=100.0,
+        screen_left=0.0,
+        screen_right=1000.0,
+    )
+
+
+def test_exactly_thirty_new_actions():
+    assert len(NEW_ACTIONS) == 30
+    ids = [spec.id for spec in NEW_ACTIONS]
+    assert len(set(ids)) == 30
+    labels = [spec.label for spec in ALL_ACTIONS.values()]
+    assert len(set(labels)) == len(labels)
+
+
+def test_every_action_is_well_formed():
+    group_keys = {key for key, _ in GROUPS}
+    for spec in ALL_ACTIONS.values():
+        assert spec.group in group_keys, spec
+        assert spec.duration > 0.5, spec
+        assert spec.label.strip(), spec
+
+
+def test_menu_groups_cover_every_action_once():
+    listed = [spec.id for _, specs in menu_groups() for spec in specs]
+    assert len(listed) == len(set(listed))
+    assert set(listed) == set(ALL_ACTIONS)
+    assert set(listed) == set(spec.id for spec in ALL_ACTIONS.values())
+
+
+def test_every_action_has_six_lines():
+    counts = Counter(line.event for line in LINES)
+    for spec in ALL_ACTIONS.values():
+        assert counts[f"action_{spec.id}"] >= 6, spec.id
+
+
+def test_raise_arm_registry_matches_expected_actions():
+    raised = raise_arm_actions()
+    assert {"wave", "stretch", "umbrella", "v_sign", "point"} <= raised
+    assert "read" not in raised
+
+
+def test_behavior_runs_every_new_action():
+    for spec in NEW_ACTIONS:
+        b = Behavior(random.Random(7))
+        assert b.start_action(spec.id, DAY), spec.id
+        state = b.tick(ctx(DAY + 0.1))
+        assert state.mode == behavior.ACTION
+        assert state.action == spec.id
+        assert state.expression == spec.expression
+        state = b.tick(ctx(DAY + spec.duration + 0.5))
+        assert state.action == ""
+
+
+def test_legacy_actions_still_work():
+    for spec in LEGACY_ACTIONS:
+        b = Behavior(random.Random(8))
+        assert b.start_action(spec.id, DAY)
+        assert b.tick(ctx(DAY + 0.1)).action == spec.id
+
+
+def test_walk_action_drives_locomotion():
+    b = Behavior(random.Random(9))
+    assert b.start_action("walk", DAY)
+    state = b.tick(ctx(DAY + 0.1))
+    assert state.action == "walk"
+    assert abs(state.move_speed) > 20.0
+    state = b.tick(ctx(DAY + WALK_ACTION.duration + 0.5))
+    assert state.action == ""
+    assert state.move_speed == 0.0

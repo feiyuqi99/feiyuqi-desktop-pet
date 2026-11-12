@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QImage, QPixmap
 
 from .outfits import available_ids
@@ -12,9 +12,12 @@ SPRITE_DIR = Path(__file__).resolve().parent.parent / "assets" / "sprites"
 SPRITE_SIZE = 512
 DISPLAY_SCALE = 0.4
 DRAW_SIZE = SPRITE_SIZE * DISPLAY_SCALE
-FEET_Y = 500 * DISPLAY_SCALE
+# 逐帧走路时人物最高会抬到脚底上方约 231 px（跨步 + 走路图本身头更大），
+# 窗口顶部要多留这段空间，否则 walk_1/walk_2 的头发会被窗口上沿切掉。
+FRAME_HEAD_ROOM = 40.0
+FEET_Y = 500 * DISPLAY_SCALE + FRAME_HEAD_ROOM
 WINDOW_WIDTH = 248
-WINDOW_HEIGHT = 216
+WINDOW_HEIGHT = int(FEET_Y) + 16
 FEET_X = WINDOW_WIDTH / 2
 
 OUTFITS = available_ids()
@@ -29,6 +32,15 @@ FEET = "feet"
 
 SPRITE_FEET_X = 256
 SPRITE_FEET_Y = 500
+# 精灵画布 512x512、脚底在 (256, 500)。painter 空间里把脚底放在原点：精灵像素 p
+# 落到 (p - 脚底) * DISPLAY_SCALE，窗口再把原点摆到地面线 FEET_Y。图层、道具、
+# 表情、点击判定都按这一份来，别再各自拿 FEET_Y 当画布锚点（会差出 HEAD_ROOM）。
+SPRITE_SLOT = QRectF(
+    -SPRITE_FEET_X * DISPLAY_SCALE,
+    -SPRITE_FEET_Y * DISPLAY_SCALE,
+    DRAW_SIZE,
+    DRAW_SIZE,
+)
 HAND_SPOTS = ((174, 330, 30), (338, 330, 30))
 # 眨眼帧左眼区域，眨眼帧在这里只会比 idle 多一层闭眼；必须完整盖住每套的左眼。
 WINK_BOX = (174, 158, 68, 82)

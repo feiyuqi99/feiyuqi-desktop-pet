@@ -1,6 +1,11 @@
 # 运行时数据：个人配置、记忆、日志
 data/
 
+# 本地 IDE / 检索工具
+.idea/
+.vscode/
+.memsearch/
+
 # 第三方参考图，不作为本项目素材再分发
 HV73PS3W8AAXUsG.jpg
 HTbKXbtbAAAB90l.jpg
@@ -15,6 +20,16 @@ venv/
 # 临时产物
 vibe_images/
 assets/raw/gen/
+_out/
+_out.txt
+_repro/
+_wtest_root.txt
+
+# 根目录遗留的参考图与误生成文件
+/1793535322893.png
+/file_*.png
+/hell -NoProfile*
+/*='replace'*
 
 # 系统文件
 Thumbs.db

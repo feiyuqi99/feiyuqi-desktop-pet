@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
+from .actions import ALL_ACTIONS
 from .animation import (
     DISPLAY_SCALE,
     DRAW_SIZE,
@@ -24,12 +25,14 @@ from .animation import (
     FEET_Y,
     SPRITE_FEET_X,
     SPRITE_FEET_Y,
+    SPRITE_SLOT,
     WINDOW_HEIGHT,
     WINDOW_WIDTH,
     SpriteLibrary,
     part_at,
 )
 from .behavior import PetState
+from .frameanim import FrameAnimation
 from .rig import RigLibrary, Spring
 from .win_effects import apply_clean_window
 
@@ -66,6 +69,7 @@ class PetWindow(QWidget):
         self._moves: deque[tuple[float, QPoint]] = deque()
         self._rig_library = RigLibrary()
         self._rig = self._rig_library.get(self.outfit)
+        self._frame_anim = FrameAnimation()
         self._last_paint = time.monotonic()
 
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -265,7 +269,11 @@ class PetWindow(QWidget):
             state.facing * state.scale * state.squash_x,
             state.scale * state.squash_y,
         )
-        if self._rig is not None:
+        anim_mode = self._frame_anim.mode_for(self.outfit, state)
+        if anim_mode is not None:
+            self._frame_anim.advance(dt, anim_mode)
+            self._frame_anim.draw(painter, anim_mode)
+        elif self._rig is not None:
             self._rig.draw(
                 painter,
                 state,
@@ -277,7 +285,7 @@ class PetWindow(QWidget):
         else:
             pixmap = self.sprites.get(self.outfit, state.frame)
             painter.drawPixmap(
-                QRectF(-DRAW_SIZE / 2, -FEET_Y, DRAW_SIZE, DRAW_SIZE),
+                SPRITE_SLOT,
                 pixmap,
                 QRectF(0, 0, pixmap.width(), pixmap.height()),
             )
@@ -319,6 +327,7 @@ class PetWindow(QWidget):
             painter.drawEllipse(QRectF(253, 224, 9, 7))
             painter.restore()
         self._draw_prop(painter, state)
+        self._draw_action_fx(painter, state)
         if state.action == "wave":
             hand_x, hand_y = self._hand_anchor()
             painter.save()
@@ -327,6 +336,116 @@ class PetWindow(QWidget):
             painter.drawArc(QRectF(hand_x - 28, hand_y + 28, 28, 28), 60 * 16, 60 * 16)
             painter.drawArc(QRectF(hand_x - 36, hand_y + 18, 28, 28), 60 * 16, 60 * 16)
             painter.restore()
+
+    def _draw_action_fx(self, painter: QPainter, state: PetState) -> None:
+        spec = ALL_ACTIONS.get(state.action)
+        if spec is None or not spec.effect:
+            return
+        now = time.monotonic()
+        effect = spec.effect
+        bob = math.sin(now * 2.6) * 4.0
+        raised = self._rig is not None and self._rig.motion.arm.value > 0.5
+        hand_x, hand_y = self._hand_anchor() if raised else (0.0, 0.0)
+        painter.save()
+        if effect == "heart":
+            self._heart(painter, 404, 128 + bob * 0.4, 46.0, 240)
+        elif effect in ("note", "music"):
+            for index in range(2):
+                x = 398 + index * 26
+                y = 112 + bob + index * 18
+                painter.setPen(QPen(QColor(190, 110, 60, 240), 4))
+                painter.setBrush(QColor(215, 135, 70, 240))
+                painter.drawEllipse(QRectF(x - 10, y + 14, 18, 14))
+                painter.drawLine(QPointF(x + 7, y + 16), QPointF(x + 7, y - 10))
+                painter.drawLine(QPointF(x + 7, y - 10), QPointF(x + 22, y - 2))
+        elif effect == "question":
+            painter.setPen(QColor(235, 200, 90, 245))
+            painter.setFont(QFont("Microsoft YaHei UI", 58, QFont.Bold))
+            painter.drawText(QPointF(388, 156 + bob), "?")
+        elif effect == "exclaim":
+            painter.setPen(QColor(235, 120, 90, 245))
+            painter.setFont(QFont("Microsoft YaHei UI", 58, QFont.Bold))
+            painter.drawText(QPointF(392, 156 + bob), "!")
+        elif effect == "drop":
+            self._drop(painter, 402, 138 + bob, 16, QColor(120, 200, 255, 230))
+            self._drop(painter, 424, 168, 11, QColor(150, 215, 255, 210))
+        elif effect == "bubble":
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(250, 250, 250, 225))
+            for index in range(3):
+                phase = (now * 1.4 + index * 0.3) % 1.0
+                size = 8 + index * 3
+                painter.drawEllipse(
+                    QRectF(400 + index * 12, 190 - phase * 40, size, size)
+                )
+        elif effect == "dust":
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(210, 190, 160, 225))
+            for dx, dy in ((-40, 250), (44, 262), (-18, 300), (30, 306)):
+                painter.drawEllipse(QRectF(256 + dx, dy + bob, 7, 7))
+        elif effect == "dots":
+            painter.setPen(Qt.NoPen)
+            for index in range(3):
+                alpha = 120 + int(110 * ((now * 2 + index * 0.3) % 1.0))
+                painter.setBrush(QColor(120, 90, 66, alpha))
+                painter.drawEllipse(QRectF(398 + index * 14, 156, 8, 8))
+        elif effect == "arrow":
+            if raised:
+                start = QPointF(hand_x + 16, hand_y - 14)
+                tip = QPointF(hand_x + 58, hand_y - 46)
+            else:
+                start = QPointF(392, 160)
+                tip = QPointF(436, 122)
+            painter.setPen(QPen(QColor(240, 200, 90, 240), 6))
+            painter.setBrush(QColor(240, 200, 90, 240))
+            painter.drawLine(start, tip)
+            arrow = QPainterPath()
+            arrow.moveTo(tip)
+            arrow.lineTo(tip.x() - 16, tip.y() + 2)
+            arrow.lineTo(tip.x() - 4, tip.y() + 14)
+            arrow.closeSubpath()
+            painter.drawPath(arrow)
+        elif effect == "cloud":
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(230, 230, 235, 200))
+            for index in range(3):
+                phase = (now * 0.9 + index * 0.25) % 1.0
+                painter.drawEllipse(
+                    QRectF(396 + phase * 26, 158 - phase * 30, 16, 12)
+                )
+        elif effect == "blush":
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(240, 110, 132, 155))
+            painter.drawEllipse(QRectF(176, 199, 40, 17))
+            painter.drawEllipse(QRectF(296, 199, 40, 17))
+        elif effect == "puff":
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(240, 110, 132, 155))
+            painter.drawEllipse(QRectF(296, 205, 26, 14))
+        elif effect == "zzz":
+            painter.setPen(QColor(235, 235, 245, 240))
+            font = QFont("Microsoft YaHei UI", 30, QFont.Bold)
+            painter.setFont(font)
+            painter.drawText(QPointF(390, 130), "Z")
+            font.setPointSize(22)
+            painter.setFont(font)
+            painter.drawText(QPointF(412, 100 + bob), "z")
+            font.setPointSize(16)
+            painter.setFont(font)
+            painter.drawText(QPointF(430, 74 + bob * 1.4), "z")
+        elif effect == "star":
+            for x, y, size in ((400, 126, 30.0), (426, 152, 20.0), (378, 104, 16.0)):
+                self._sparkle(painter, x, y + bob * 0.5, size, 240)
+        elif effect == "sparkle":
+            for x, y, size in ((402, 124, 26.0), (428, 150, 18.0)):
+                self._sparkle(painter, x, y + bob * 0.4, size, 240)
+        painter.restore()
+
+    def _wrist_angle(self, factor: float = 1.0) -> float:
+        """当前动作给手臂的额外旋转（度），让手里的道具跟着手腕一起歪。"""
+        if self._rig is None:
+            return 0.0
+        return self._rig.motion.clip.arm_angle * factor
 
     def _hand_anchor(self) -> tuple[float, float]:
         if self._rig is not None:
@@ -340,6 +459,14 @@ class PetWindow(QWidget):
             return None
         return self._hand_anchor()
 
+    def _second_hand_anchor(self) -> tuple[float, float] | None:
+        """另一只手的手尖；没在画第二只手时返回 None。"""
+        if self._rig is None:
+            return None
+        if self._rig.motion.clip.second_hand <= 0.05:
+            return None
+        return self._rig.second_hand_point(self.state, time.monotonic())
+
     def _draw_prop(self, painter: QPainter, state: PetState) -> None:
         prop = state.prop
         if not prop:
@@ -351,7 +478,8 @@ class PetWindow(QWidget):
         painter.save()
         painter.setPen(outline)
         if prop == "drink":
-            painter.translate(188, 292 + bob)
+            hand_x, hand_y = self._hand_anchor()
+            painter.translate(hand_x - 12, hand_y - 6 + bob)
             painter.rotate(-8)
             painter.setBrush(QColor(247, 238, 220, 255))
             painter.drawRoundedRect(QRectF(0, 0, 32, 38), 6, 6)
@@ -373,7 +501,8 @@ class PetWindow(QWidget):
                 )
                 painter.drawPath(path)
         elif prop == "eat":
-            painter.translate(188, 300 + bob)
+            hand_x, hand_y = self._hand_anchor()
+            painter.translate(hand_x + 6, hand_y + 2 + bob)
             painter.setPen(outline)
             painter.setBrush(QColor(214, 160, 92, 255))
             painter.drawEllipse(QRectF(-16, -16, 32, 32))
@@ -385,30 +514,38 @@ class PetWindow(QWidget):
             painter.setBrush(Qt.NoBrush)
             painter.drawEllipse(QRectF(-16, -16, 32, 32))
         elif prop == "read":
-            painter.translate(198, 286 + bob)
+            hand_x, hand_y = self._hand_anchor()
+            second = self._second_hand_anchor()
+            if second is None:
+                book_x, book_y, half = hand_x - 16, hand_y + 10, 34.0
+            else:
+                book_x = (hand_x + second[0]) / 2
+                book_y = (hand_y + second[1]) / 2 + 10
+                half = max(26.0, min(58.0, abs(hand_x - second[0]) / 2 - 14.0))
+            painter.translate(book_x, book_y + bob)
             painter.setPen(outline)
             painter.setBrush(QColor(250, 240, 220, 255))
             left = QPainterPath()
-            left.moveTo(-34, -10)
+            left.moveTo(-half, -10)
             left.lineTo(0, -4)
             left.lineTo(0, 22)
-            left.lineTo(-34, 16)
+            left.lineTo(-half, 16)
             left.closeSubpath()
             right = QPainterPath()
-            right.moveTo(34, -10)
+            right.moveTo(half, -10)
             right.lineTo(0, -4)
             right.lineTo(0, 22)
-            right.lineTo(34, 16)
+            right.lineTo(half, 16)
             right.closeSubpath()
             painter.drawPath(left)
             painter.drawPath(right)
             painter.setPen(QPen(QColor(190, 150, 110, 200), 1.5))
             for index in range(3):
                 painter.drawLine(
-                    QPointF(-28, -4 + index * 5), QPointF(-6, index * 5)
+                    QPointF(-half + 6, -4 + index * 5), QPointF(-6, index * 5)
                 )
                 painter.drawLine(
-                    QPointF(6, index * 5), QPointF(28, -4 + index * 5)
+                    QPointF(6, index * 5), QPointF(half - 6, -4 + index * 5)
                 )
             painter.setPen(outline)
             painter.drawLine(QPointF(0, -4), QPointF(0, 22))
@@ -440,6 +577,153 @@ class PetWindow(QWidget):
             painter.setBrush(QColor(120, 190, 245, 200))
             for dx, dy in ((-80, 24), (60, 30), (90, 10)):
                 painter.drawEllipse(QRectF(dx, dy, 5, 9))
+        elif prop == "comb":
+            hand_x, hand_y = self._hand_anchor()
+            painter.translate(hand_x - 6, hand_y - 28 + bob * 0.6)
+            painter.rotate(-32 + self._wrist_angle(0.6))
+            painter.setPen(QPen(QColor(120, 80, 50, 235), 2.2))
+            painter.setBrush(QColor(216, 168, 98, 250))
+            painter.drawRoundedRect(QRectF(-9, -4, 36, 9), 4, 4)
+            painter.setPen(QPen(QColor(120, 80, 50, 215), 2.0))
+            for index in range(7):
+                teeth_x = -5 + index * 5
+                painter.drawLine(QPointF(teeth_x, -4), QPointF(teeth_x, -13))
+        elif prop == "brush_teeth":
+            hand_x, hand_y = self._hand_anchor()
+            painter.translate(hand_x - 2, hand_y + 16 + bob * 0.4)
+            painter.rotate(6 + self._wrist_angle(0.4))
+            painter.setPen(QPen(QColor(105, 85, 70, 235), 2.2))
+            painter.setBrush(QColor(122, 198, 212, 250))
+            painter.drawRoundedRect(QRectF(-6, -4, 42, 9), 4.5, 4.5)
+            painter.setBrush(QColor(246, 246, 251, 250))
+            painter.drawRoundedRect(QRectF(34, -7, 17, 15), 4.5, 4.5)
+            painter.setPen(QPen(QColor(210, 226, 236, 235), 1.6))
+            for index in range(4):
+                bristle_x = 37 + index * 3.6
+                painter.drawLine(QPointF(bristle_x, -7), QPointF(bristle_x, -12))
+        elif prop == "draw":
+            hand_x, hand_y = self._hand_anchor()
+            painter.save()
+            painter.translate(hand_x - 44, hand_y + 26 + bob * 0.5)
+            painter.rotate(-9)
+            painter.setPen(QPen(QColor(120, 70, 40, 235), 2.2))
+            painter.setBrush(QColor(252, 246, 234, 252))
+            painter.drawRoundedRect(QRectF(-30, -24, 60, 46), 3, 3)
+            painter.setPen(QPen(QColor(196, 150, 108, 210), 1.6))
+            for index in range(3):
+                line_y = -14 + index * 9
+                painter.drawLine(QPointF(-24, line_y), QPointF(22, line_y))
+            painter.setPen(QPen(QColor(226, 150, 90, 230), 2.0))
+            painter.drawEllipse(QRectF(2, -18, 15, 15))
+            painter.restore()
+            self._prop_pencil(painter, hand_x, hand_y, 152.0)
+        elif prop == "write":
+            hand_x, hand_y = self._hand_anchor()
+            painter.save()
+            painter.translate(hand_x - 40, hand_y + 24 + bob * 0.5)
+            painter.rotate(-7)
+            painter.setPen(QPen(QColor(120, 70, 40, 235), 2.2))
+            painter.setBrush(QColor(250, 244, 232, 252))
+            painter.drawRoundedRect(QRectF(-26, -20, 52, 42), 3, 3)
+            painter.setPen(QPen(QColor(150, 190, 220, 235), 2.0))
+            painter.drawLine(QPointF(0, -20), QPointF(0, 22))
+            painter.setPen(QPen(QColor(170, 170, 180, 205), 1.4))
+            for index in range(4):
+                line_y = -12 + index * 8
+                painter.drawLine(QPointF(-21, line_y), QPointF(-4, line_y))
+                painter.drawLine(QPointF(4, line_y), QPointF(21, line_y))
+            painter.restore()
+            self._prop_pencil(painter, hand_x, hand_y, 156.0)
+        elif prop == "type":
+            hand_x, hand_y = self._hand_anchor()
+            second = self._second_hand_anchor()
+            if second is None:
+                mid_x, base_y = hand_x - 18, hand_y + 6
+            else:
+                mid_x = (hand_x + second[0]) / 2
+                base_y = (hand_y + second[1]) / 2 + 4
+            painter.translate(mid_x, base_y + bob * 0.4)
+            painter.setPen(QPen(QColor(96, 96, 108, 235), 2.2))
+            painter.setBrush(QColor(212, 212, 220, 250))
+            deck = QPainterPath()
+            deck.moveTo(-46, 6)
+            deck.lineTo(46, 6)
+            deck.lineTo(38, -8)
+            deck.lineTo(-38, -8)
+            deck.closeSubpath()
+            painter.drawPath(deck)
+            painter.setBrush(QColor(58, 66, 84, 252))
+            screen = QPainterPath()
+            screen.moveTo(-36, -10)
+            screen.lineTo(36, -10)
+            screen.lineTo(32, -50)
+            screen.lineTo(-32, -50)
+            screen.closeSubpath()
+            painter.drawPath(screen)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(122, 170, 196, 235))
+            painter.drawRoundedRect(QRectF(-27, -45, 54, 31), 2, 2)
+            painter.setPen(QPen(QColor(88, 88, 100, 215), 1.4))
+            for index in range(4):
+                key_x = -30 + index * 4
+                painter.drawLine(QPointF(key_x, 4), QPointF(key_x, -6))
+        elif prop == "phone":
+            hand_x, hand_y = self._hand_anchor()
+            painter.translate(hand_x + 2, hand_y - 2 + bob * 0.5)
+            painter.rotate(-14 + self._wrist_angle(0.5))
+            painter.setPen(QPen(QColor(95, 90, 100, 240), 2.4))
+            painter.setBrush(QColor(74, 82, 100, 252))
+            painter.drawRoundedRect(QRectF(-10, -20, 21, 40), 5, 5)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(150, 210, 235, 235))
+            painter.drawRoundedRect(QRectF(-7, -16, 15, 26), 2, 2)
+            painter.setBrush(QColor(212, 222, 236, 225))
+            painter.drawEllipse(QRectF(-2, 14, 5, 5))
+        elif prop == "wish":
+            hand_x, hand_y = self._hand_anchor()
+            second = self._second_hand_anchor()
+            if second is None:
+                star_x, star_y = hand_x + 24, hand_y + 26
+            else:
+                star_x = (hand_x + second[0]) / 2
+                star_y = (hand_y + second[1]) / 2 + 20
+            self._sparkle(painter, star_x - 26, star_y - 10 + bob, 13.0, 210)
+            self._sparkle(painter, star_x + 24, star_y + 8 + bob, 10.0, 180)
+            painter.translate(star_x, star_y + bob)
+            painter.setPen(QPen(QColor(210, 156, 60, 245), 2.2))
+            painter.setBrush(QColor(250, 214, 118, 252))
+            star = QPainterPath()
+            for index in range(10):
+                angle = -math.pi / 2 + index * math.pi / 5
+                radius = 17.0 if index % 2 == 0 else 7.4
+                point = QPointF(math.cos(angle) * radius, math.sin(angle) * radius)
+                if index == 0:
+                    star.moveTo(point)
+                else:
+                    star.lineTo(point)
+            star.closeSubpath()
+            painter.drawPath(star)
+        painter.restore()
+
+    def _prop_pencil(
+        self, painter: QPainter, x: float, y: float, angle: float
+    ) -> None:
+        """笔杆 + 笔尖，握在手上（x, y 是手尖，sprite 坐标）。"""
+        painter.save()
+        painter.translate(x, y)
+        painter.rotate(angle + self._wrist_angle(0.4))
+        painter.setPen(QPen(QColor(70, 90, 120, 235), 2.0))
+        painter.setBrush(QColor(104, 138, 178, 252))
+        painter.drawRoundedRect(QRectF(-7, -4.5, 28, 9), 3, 3)
+        painter.setBrush(QColor(248, 234, 206, 252))
+        tip = QPainterPath()
+        tip.moveTo(21, -4.5)
+        tip.lineTo(32, 0)
+        tip.lineTo(21, 4.5)
+        tip.closeSubpath()
+        painter.drawPath(tip)
+        painter.setPen(QPen(QColor(60, 60, 68, 250), 2.6))
+        painter.drawLine(QPointF(26, 0), QPointF(31, 0))
         painter.restore()
 
     def _draw_expression(self, painter: QPainter, state: PetState) -> None:

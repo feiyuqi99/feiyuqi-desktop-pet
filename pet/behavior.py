@@ -6,6 +6,7 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
 
+from .actions import ALL_ACTIONS
 from .animation import BODY, FACE, FEET, HAND, HEAD, SKIRT
 
 IDLE = "idle"
@@ -128,16 +129,23 @@ class Behavior:
         self.action_until = 0.0
         self.action_expression = ""
         self.action_durations = {
-            "stretch": 2.2,
-            "look": 2.4,
-            "wave": 2.0,
-            "yawn": 2.4,
-            "drink": 3.2,
-            "eat": 3.0,
-            "umbrella": 4.0,
-            "read": 4.0,
+            spec.id: spec.duration for spec in ALL_ACTIONS.values()
         }
-        self.action_props = {"drink", "eat", "umbrella", "read"}
+        self.action_specs = ALL_ACTIONS
+        self.walk_dir = 1
+        self.action_props = {
+            "drink",
+            "eat",
+            "umbrella",
+            "read",
+            "comb",
+            "brush_teeth",
+            "draw",
+            "write",
+            "type",
+            "phone",
+            "wish",
+        }
         self.hop_started = 0.0
         self.hop_until = 0.0
         self.hop_height = 0.0
@@ -197,17 +205,9 @@ class Behavior:
         self.next_wander = now + self.rng.uniform(30, 90)
         self.next_micro = now + self.rng.uniform(20, 50)
         self.last_input = now
-        expressions = {
-            "stretch": "happy",
-            "look": "confused",
-            "wave": "wink",
-            "yawn": "sleepy",
-            "drink": "expect",
-            "eat": "happy",
-            "umbrella": "shy",
-            "read": "expect",
-        }
-        self.action_expression = expressions.get(kind, "neutral")
+        self.action_expression = self.action_specs[kind].expression
+        if kind == "walk":
+            self.walk_dir = 1 if self.rng.random() < 0.5 else -1
         self._set_expression(
             self.action_expression,
             now + self.action_durations[kind],
@@ -416,6 +416,9 @@ class Behavior:
             self.action_expression = ""
             self.next_wander = now + self.rng.uniform(30, 90)
 
+        if self.mode == ACTION and self.action_kind == "walk":
+            speed = 55.0 * self.walk_dir
+
         if self.mode == WANDER:
             if ctx.quiet or ctx.idle_seconds > 600:
                 self.mode = IDLE
@@ -619,7 +622,11 @@ class Behavior:
         if self.mode == ANNOYED:
             facing = -1
         elif self.mode == WANDER:
+            # WANDER 上面已按 dx 赋过 facing，这里保留原值。
             pass
+        elif self.mode == ACTION and self.action_kind == "walk":
+            # 朝向直接取 walk_dir（speed 由它导出，被边界钳成 0 时也不会翻面）。
+            facing = self.walk_dir
         else:
             facing = 1
 

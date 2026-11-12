@@ -14,10 +14,19 @@ import numpy as np
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
-from pet.animation import FEET_X, FEET_Y, SpriteLibrary
-
+from pet.animation import (
+    DISPLAY_SCALE,
+    FEET_X,
+    FEET_Y,
+    SPRITE_FEET_X,
+    SPRITE_FEET_Y,
+    SPRITE_SLOT,
+    WINDOW_HEIGHT,
+    WINDOW_WIDTH,
+    SpriteLibrary,
+)
 from pet.behavior import PetState
-from pet.rig import RigLibrary, RigMotion, Spring
+from pet.rig import SLOT, RigLibrary, RigMotion, Spring
 from pet.window import PetWindow
 
 
@@ -166,11 +175,11 @@ def test_music_sparkle_does_not_raise_arm():
     assert motion.arm.value < 0.1
 
 
-def test_hold_actions_keep_arm_down():
+def test_hold_actions_raise_arm_for_props():
     for action in ("drink", "eat", "read"):
         motion = RigMotion()
         advance(motion, PetState(mode="action", action=action), 1.0)
-        assert motion.arm.value < 0.1, action
+        assert motion.arm.value > 0.4, action
 
 
 def test_wave_and_umbrella_raise_arm():
@@ -224,7 +233,7 @@ def test_legs_stay_vertical_when_the_body_leans(tmp_path):
 
     def render(rotation: float, name: str):
         rig = build(tmp_path / f"r{rotation}").get("casual")
-        image = QImage(248, 216, QImage.Format_ARGB32)
+        image = QImage(WINDOW_WIDTH, WINDOW_HEIGHT, QImage.Format_ARGB32)
         image.fill(0)
         painter = QPainter(image)
         painter.translate(FEET_X, FEET_Y)
@@ -244,7 +253,8 @@ def test_legs_stay_vertical_when_the_body_leans(tmp_path):
 
     upright = render(0.0, "upright.png")
     leaning = render(6.0, "leaning.png")
-    band = slice(166, 186)
+    # 裙摆/腿所在的一条横带：以地面线 FEET_Y 为基准，脚底往上 34..14 px。
+    band = slice(int(FEET_Y) - 34, int(FEET_Y) - 14)
     diff = np.abs(
         upright[band].astype(np.int16) - leaning[band].astype(np.int16)
     )
@@ -294,7 +304,7 @@ def test_rig_loads_pixmaps_and_draws(tmp_path):
     lib = write_png_rig(tmp_path)
     rig = lib.get("casual")
     assert rig is not None
-    image = QImage(248, 216, QImage.Format_ARGB32)
+    image = QImage(WINDOW_WIDTH, WINDOW_HEIGHT, QImage.Format_ARGB32)
     image.fill(0)
     painter = QPainter(image)
     painter.translate(FEET_X, FEET_Y)
@@ -302,8 +312,8 @@ def test_rig_loads_pixmaps_and_draws(tmp_path):
     painter.end()
     opaque = sum(
         1
-        for y in range(216)
-        for x in range(248)
+        for y in range(WINDOW_HEIGHT)
+        for x in range(WINDOW_WIDTH)
         if image.pixelColor(x, y).alpha() > 0
     )
     assert opaque > 1000
@@ -311,3 +321,40 @@ def test_rig_loads_pixmaps_and_draws(tmp_path):
 
 def test_rig_get_returns_none_when_assets_missing(tmp_path):
     assert RigLibrary(tmp_path).get("casual") is None
+
+
+def test_layer_slot_hangs_the_sprite_feet_on_the_origin():
+    """图层锚点必须来自 SPRITE_SLOT，而不是 -FEET_Y。
+
+    FEET_Y 是窗口里的地面线，比精灵脚底多出 FRAME_HEAD_ROOM；把 -FEET_Y 当画布
+    锚点会把这 20px 又减回去，整只宠物悬在地面上方，道具也掉到手下面。
+    """
+    assert SLOT.top() == pytest.approx(-SPRITE_FEET_Y * DISPLAY_SCALE)
+    assert SLOT.left() == pytest.approx(-SPRITE_FEET_X * DISPLAY_SCALE)
+    assert SLOT.top() + SPRITE_FEET_Y * DISPLAY_SCALE == pytest.approx(0.0)
+
+
+def test_rig_feet_reach_the_ground_line(tmp_path):
+    lib = write_png_rig(tmp_path)
+    folder = tmp_path / "casual"
+    # 让一层的内容一直画到精灵画布的脚底行（500），画出来就该落在地面线上。
+    image = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    ImageDraw.Draw(image).rectangle((180, 200, 330, 500), fill=(250, 233, 203, 255))
+    image.save(folder / "body.png")
+    rig = lib.get("casual")
+    canvas = QImage(WINDOW_WIDTH, WINDOW_HEIGHT, QImage.Format_ARGB32)
+    canvas.fill(0)
+    painter = QPainter(canvas)
+    painter.translate(FEET_X, FEET_Y)
+    rig.draw(painter, PetState(mode="idle"), 100.0, 1 / 30, lambda p: None)
+    painter.end()
+    rows = [
+        y
+        for y in range(WINDOW_HEIGHT)
+        for x in range(WINDOW_WIDTH)
+        if canvas.pixelColor(x, y).alpha() > 8
+    ]
+    assert rows, "rig 什么也没画出来"
+    assert abs(max(rows) - FEET_Y) <= 1.5, (
+        f"脚底应该落在地面线 {FEET_Y:.1f}，实际最低像素是 {max(rows)}"
+    )
