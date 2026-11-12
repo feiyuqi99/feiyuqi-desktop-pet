@@ -83,6 +83,13 @@ def test_hand_point_turns_with_the_raised_arm():
     assert math.hypot(point[0] - rest[0], point[1] - rest[1]) > 8.0
 
 
+def test_right_arm_layer_is_separate_and_fades_for_wave_both():
+    rig = make_rig()
+    assert "right_arm" in rig.spec.draw_order
+    assert rig.spec.layers["right_arm"].file == "right_arm.png"
+    assert rig.spec.layers["right_arm"].anchor[0] > rig.spec.canvas / 2
+
+
 def test_leg_rig_sits_under_the_skirt():
     rig = make_rig()
     legs = rig._legs

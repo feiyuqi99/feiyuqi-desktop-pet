@@ -401,6 +401,13 @@ class Rig:
             layer_frame = frame
             if role == "left_arm":
                 opacity = (1.0 - arm) ** 1.6
+            elif role == "right_arm":
+                # 双手动作或代码画的第二只手出现时，体表烘死的右臂要退场。
+                if state.action == "wave_both":
+                    hide = arm
+                else:
+                    hide = max(0.0, min(1.0, self.motion.clip.second_hand))
+                opacity = (1.0 - hide) ** 1.4
             elif role == "arm_up":
                 opacity = arm
                 layer_frame = "stretch" if state.action == "stretch" else "wave"
@@ -500,6 +507,13 @@ class Rig:
             dx += clip.body_dx
             dy += self.motion.head_dy.value * HEAD_FOLLOW + clip.body_dy
             angle += body
+            scale_y *= breath
+            pivot = self._body_pivot()
+        elif role == "right_arm":
+            dx += clip.body_dx
+            dy += self.motion.head_dy.value * HEAD_FOLLOW + clip.body_dy
+            # 与左臂反向摆动，避免两臂像一根棍子。
+            angle += body - clip.left_arm_angle * 0.6
             scale_y *= breath
             pivot = self._body_pivot()
         elif role == "side_hair":

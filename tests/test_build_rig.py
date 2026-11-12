@@ -118,6 +118,7 @@ def test_casual_rig_assets_exist_and_check_passes():
     for name in (
         "legs.png",
         "body.png",
+        "right_arm.png",
         "left_arm.png",
         "side_hair.png",
         "head_idle.png",
@@ -139,6 +140,7 @@ def test_maid_rig_assets_exist_and_check_passes():
     for name in (
         "legs.png",
         "body.png",
+        "right_arm.png",
         "left_arm.png",
         "side_hair.png",
         "head_idle.png",
@@ -161,6 +163,7 @@ def test_all_outfit_rigs_exist_and_check_passes():
     names = (
         "legs.png",
         "body.png",
+        "right_arm.png",
         "left_arm.png",
         "side_hair.png",
         "head_idle.png",

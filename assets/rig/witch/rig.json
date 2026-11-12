@@ -6,12 +6,13 @@
     500
   ],
   "hand": [
-    145,
-    213
+    151,
+    174
   ],
   "draw_order": [
     "legs",
     "body",
+    "right_arm",
     "left_arm",
     "side_hair",
     "head",
@@ -32,6 +33,14 @@
       "anchor": [
         256,
         430
+      ]
+    },
+    "right_arm": {
+      "file": "right_arm.png",
+      "depth": 0.9,
+      "anchor": [
+        327,
+        275
       ]
     },
     "left_arm": {

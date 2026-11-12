@@ -14,7 +14,7 @@ RIG_ROOT = BASE / "assets" / "rig"
 
 CANVAS = 512
 Y, X = np.mgrid[0:CANVAS, 0:CANVAS]
-LAYER_ORDER = ["legs", "body", "left_arm", "side_hair", "head", "arm_up"]
+LAYER_ORDER = ["legs", "body", "right_arm", "left_arm", "side_hair", "head", "arm_up"]
 
 
 @dataclass(frozen=True)
@@ -33,10 +33,13 @@ class OutfitConfig:
     arm_sleeve_poly: tuple[tuple[int, int], ...] = ()
     legs_poly: tuple[tuple[int, int], ...] = ()
     arm_geometry_poly: tuple[tuple[int, int], ...] = ()
+    # 下垂手臂的干净轮廓；默认复用 arm_down_poly，个别长袖装扮可单独收紧。
+    down_arm_poly: tuple[tuple[int, int], ...] = ()
     anchors: dict[str, tuple[int, int]] = field(
         default_factory=lambda: {
             "legs": (256, 415),
             "body": (256, 430),
+            "right_arm": (327, 275),
             "left_arm": (185, 275),
             "side_hair": (256, 300),
             "head": (256, 250),
@@ -47,6 +50,7 @@ class OutfitConfig:
         default_factory=lambda: {
             "legs": 0.55,
             "body": 0.8,
+            "right_arm": 0.9,
             "left_arm": 0.9,
             "side_hair": 1.15,
             "head": 1.0,
@@ -118,6 +122,7 @@ MAID = OutfitConfig(
     anchors={
         "legs": (256, 420),
         "body": (256, 430),
+        "right_arm": (327, 290),
         "left_arm": (185, 290),
         "side_hair": (256, 300),
         "head": (256, 250),
@@ -172,7 +177,12 @@ ARM_GEOMETRY = (
     (236, 332), (162, 332), (138, 255), (92, 205),
 )
 LONG_SLEEVE_POLY = (
-    (138, 212), (242, 212), (242, 332), (138, 332),
+    (116, 160), (170, 158), (188, 196), (198, 232), (196, 268),
+    (184, 298), (146, 302), (126, 266), (112, 220),
+)
+WITCH_DOWN_ARM_POLY = (
+    (148, 282), (222, 282), (238, 330), (228, 392),
+    (192, 408), (158, 378), (144, 330),
 )
 
 
@@ -188,7 +198,15 @@ def _new(
     legs_left: int = 195,
     legs_right: int = 325,
     arm_geometry_poly: tuple[tuple[int, int], ...] = ARM_GEOMETRY,
+    arm_up_poly: tuple[tuple[int, int], ...] | None = None,
+    down_arm_poly: tuple[tuple[int, int], ...] = (),
+    fill_color: tuple[int, int, int, int] | None = None,
 ) -> OutfitConfig:
+    common = dict(_NEW_COMMON)
+    if arm_up_poly is not None:
+        common["arm_up_poly"] = arm_up_poly
+    if fill_color is not None:
+        common["fill_color"] = fill_color
     return OutfitConfig(
         outfit=outfit,
         legs="silhouette",
@@ -197,7 +215,8 @@ def _new(
         arm_rule=arm_rule,
         arm_sleeve_poly=arm_sleeve_poly,
         arm_geometry_poly=arm_geometry_poly,
-        **_NEW_COMMON,
+        down_arm_poly=down_arm_poly,
+        **common,
     )
 
 
@@ -217,7 +236,15 @@ EXTRA = [
     _new("santa", 442),
     _new("raincoat", 458),
     _new("trench", 445),
-    _new("witch", 445, arm_rule="skin", arm_sleeve_poly=LONG_SLEEVE_POLY),
+    _new(
+        "witch",
+        445,
+        arm_rule="skin",
+        arm_sleeve_poly=LONG_SLEEVE_POLY,
+        arm_up_poly=LONG_SLEEVE_POLY,
+        down_arm_poly=WITCH_DOWN_ARM_POLY,
+        fill_color=(30, 28, 32, 255),
+    ),
 ]
 for _config in EXTRA:
     CONFIGS[_config.outfit] = _config
@@ -595,6 +622,24 @@ def build(config: OutfitConfig) -> None:
     left_arm_mask |= arm_pixels
     arm_cover = dilate(left_arm_mask)
 
+    down_points = config.down_arm_poly or config.arm_down_poly
+    down_left = mask(down_points)
+    down_right = polygon_mask(
+        (CANVAS, CANVAS),
+        tuple((CANVAS - 1 - x, y) for x, y in down_points),
+    )
+
+    # 另一条下垂手臂过去烘在 body 里，双手动作时会在肩上留下方块。
+    # 用下垂手臂轮廓的镜像直接覆盖右侧整条手臂。
+    right_arm_mask = (
+        down_right
+        & alpha
+        & ~head_mask
+        & ~idle_masks["hair"]
+        & ~legs_mask
+    )
+    right_arm_cover = dilate(right_arm_mask)
+
     # The raised sleeve must reach the shoulder; otherwise a notch opens there.
     raised_seed = dilate((changed & capsule & (Y < 345)) | raised_arm, 4)
     raised_arm = largest_component(fill_small_holes(raised_seed & arm_up_poly))
@@ -605,19 +650,42 @@ def build(config: OutfitConfig) -> None:
     side_mask &= ~dilate(arm_pixels, 1)
     side_cover = dilate(side_mask)
 
-    body_visible = alpha & ~head_mask & ~side_cover & ~legs_mask & ~arm_cover
+    body_visible = (
+        alpha
+        & ~head_mask
+        & ~side_cover
+        & ~legs_mask
+        & ~arm_cover
+        & ~right_arm_cover
+    )
     body_hidden = body_poly & alpha & side_cover & ~body_visible
+    body_hidden |= body_poly & right_arm_cover & alpha & ~body_visible
     body = cut(idle, body_visible)
     arm_fill = dilate(left_arm_mask, 2) & happy_shifted_alpha
     arm_fill &= ~raised_arm
     body[arm_fill] = happy_shifted[arm_fill]
-    hidden_src = body_hidden & happy_shifted_alpha & ~raised_arm
+    hidden_src = body_hidden & happy_shifted_alpha & ~raised_arm & ~right_arm_cover
     body[hidden_src] = happy_shifted[hidden_src]
     body_hidden &= ~hidden_src
     if config.fill_color is not None:
         body = fill_region(body, body_hidden, config.fill_color)
     else:
         body = inpaint_neighbors(body, body_hidden, body_visible & (body[..., 3] > 0))
+
+    # 把两条下垂手臂整块从 body 中移除，并用衣服色/邻居色补上。
+    # 不这样做，抬手时 body 里烘死的手臂会变成黑色方块。
+    down_region = (down_left | down_right) & body_poly
+    body[down_region] = 0
+    down_fill = down_region | (
+        body_poly & (body[..., 3] > 0) & (body[..., 3] < 250)
+    )
+    if config.fill_color is not None:
+        body[down_fill] = config.fill_color
+    else:
+        body = inpaint_neighbors(
+            body, down_fill, (body[..., 3] >= 250) & body_poly
+        )
+    body[down_fill, 3] = 255
 
     # Sub-pixel holes under the hair or the replaced down arm turn into a bright
     # line once the layer is scaled down, so the torso backfills every gap.
@@ -644,7 +712,8 @@ def build(config: OutfitConfig) -> None:
     layers = {
         "legs": cut(idle, legs_mask),
         "body": body,
-        "left_arm": cut(idle, left_arm_mask),
+        "right_arm": cut(idle, right_arm_mask & down_right),
+        "left_arm": cut(idle, left_arm_mask & down_left),
         "side_hair": cut(idle, side_mask),
         "head_idle": cut(idle, head_mask),
         "head_blink": aligned_head(blink, head_poly, head_mask),
@@ -702,11 +771,16 @@ def check(outfit: str = "casual") -> int:
     layers = {
         "legs": np.asarray(Image.open(config.out / "legs.png").convert("RGBA")),
         "body": np.asarray(Image.open(config.out / "body.png").convert("RGBA")),
+        "right_arm": np.asarray(
+            Image.open(config.out / "right_arm.png").convert("RGBA")
+        ),
         "left_arm": np.asarray(Image.open(config.out / "left_arm.png").convert("RGBA")),
         "side_hair": np.asarray(Image.open(config.out / "side_hair.png").convert("RGBA")),
         "head": np.asarray(Image.open(config.out / "head_idle.png").convert("RGBA")),
     }
-    composed = composite(layers, ["legs", "body", "left_arm", "side_hair", "head"])
+    composed = composite(
+        layers, ["legs", "body", "right_arm", "left_arm", "side_hair", "head"]
+    )
     mean, coverage = diff_metrics(composed, idle)
     print(f"{outfit} idle composite mean_rgb={mean:.2f} coverage={coverage:.4f}")
     return 0 if mean <= 3.0 and coverage <= 0.005 else 1
