@@ -65,8 +65,6 @@ class PetWindow(PaintingMixin, QWidget):
         self._rig = None
         self._frame_anim = FrameAnimation()
         self._action_frames = ActionFrames()
-        self._action_frame_name = ""
-        self._action_frame_t = 0.0
         self._last_paint = time.monotonic()
 
         self.setAttribute(Qt.WA_TranslucentBackground, True)

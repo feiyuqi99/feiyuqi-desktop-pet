@@ -99,8 +99,6 @@ class PaintingMixin:
     # 这些状态由 PetWindow.__init__ 负责赋值；这里给出类型声明，
     # 避免绘制层与窗口初始化顺序耦合时缺少默认值。
     _last_paint: float = 0.0
-    _action_frame_name: str = ""
-    _action_frame_t: float = 0.0
 
     # noinspection DuplicatedCode
     def paintEvent(self, _event) -> None:
@@ -142,14 +140,7 @@ class PaintingMixin:
             if state.action
             else False
         )
-        if not action_frame:
-            self._action_frame_name = ""
         if action_frame:
-            if state.action != self._action_frame_name:
-                self._action_frame_name = state.action
-                self._action_frame_t = 0.0
-            self._action_frame_t += dt
-            duration = max(0.05, ALL_ACTIONS[state.action].duration)
             progress = max(0.0, min(1.0, state.action_progress))
             fade = min(1.0, progress / 0.12, (1.0 - progress) / 0.12)
             # 整身帧与 rig 做短暂交叉淡入淡出，避免切换瞬间整只宠物闪一下。
@@ -164,9 +155,7 @@ class PaintingMixin:
                 )
             painter.save()
             painter.setOpacity(fade)
-            pixmap = self._action_frames.pixmap(
-                self.outfit, state.action, self._action_frame_t / duration
-            )
+            pixmap = self._action_frames.pixmap(self.outfit, state.action, progress)
             if pixmap is not None:
                 ActionFrames.draw(painter, SPRITE_SLOT, pixmap)
             painter.restore()
