@@ -134,3 +134,9 @@ python .build\render_states.py                     # -> .build/pet-states/state_
 雨衣挥手逐帧（雨帽已统一放下来，无闪烁）：
 
 ![雨衣挥手帧条](qa-evidence/outfit-raincoat-wave-strip.png)
+
+圣诞装挥手、魔女鼓掌在真实窗口尺寸下的播放效果（30fps 抓窗口）：
+
+![圣诞装挥手](qa-evidence/outfit-santa-wave.gif)
+
+![魔女鼓掌](qa-evidence/outfit-witch-clap.gif)
