@@ -1,0 +1,75 @@
+# 小橘桌宠 · 按桌宠门禁评测与优化记录
+
+评测日期：2026-12-07　　对照标准：`doubao-desktop-pet-builder` 的「核心门禁」
+
+> 这个 Skill 的确定性脚本链（`pet-spec` / `scaffold_project.py` / `inspect:assets` / `audit_project.py`）是为 Electron v5 模板设计的，本项目是 PySide6 源码工程，无法直接跑那套脚手架。所以这里只把它的**质量门禁**当验收标准：能用代码/截图证明的，逐条判定；不适用于本项目架构的，明确写「不适用」，不假装通过。
+
+## 结论
+
+8 条可判定门禁：修复前 **1 通过 / 2 部分 / 3 不通过 / 2 不适用**，修复后 **5 通过 / 1 部分 / 2 不适用**。回归测试从 283 增至 **290 passed**。
+
+最影响体验的两条已经改掉：默认体型 184px 且不能调（超出 130–170px 起步区间、没有四档），以及托盘图标只把路径丢给 `QIcon` 不做运行时校验。
+
+## 门禁逐条对照
+
+| # | 门禁 | 修复前 | 修复后 | 证据 |
+|---|---|---|---|---|
+| 1 | 资产存在 ≠ 功能完成；每个状态可达、每个互动有入口 | **不通过**：`breathe` 的 8 帧素材没有对应 `ActionSpec`，`ActionFrames` 只在 `state.action` 非空时生效，运行时永远播不到 | **通过**：新增「深呼吸」动作 `breathe`（小情绪组，3.6s），菜单自动出现入口 | 离屏渲染 `ActionFrames.available("maid","breathe") == True`，见 `docs/qa-evidence/action-states.png` |
+| 2 | 待机 ≥4 帧，眨眼/反馈 ≥5 帧，首版互动 5–6 帧 | **部分**：不是逐帧桌宠，maid 走 7 层 rig + 程序化呼吸 | **部分**（口径不同，见下） | rig `layers=7`；`behavior.py` 呼吸 `1±0.004·sin(2πt/3.6)`；便服逐帧 idle 2 帧 / walk 4 帧；整身动作各 8 帧 |
+| 3 | 面板无系统标题栏、无宿主底色框、角色色板、圆角卡片 | 通过 | 通过 | `bubble.py:43` `FramelessWindowHint` + `WA_TranslucentBackground`，`#F0EEE6 / #D97757 / #3D3929`，圆角 12；`review.py:157` 同款 |
+| 4 | 托盘图标必须运行时验证非空 | **部分**：`QSystemTrayIcon(QIcon(str(TRAY_ICON)))`，路径错了就是托盘空白 | **通过**：`isNull()` 时依次回退 `pet.ico` → 自绘圆点，并写 warning 日志 | `app.py` 191–206；`QIcon(tray.png).isNull() == False` |
+| 5 | 默认约 130–170px，提供迷你/小/标准/大四档，最小档不得接近 200px | **不通过**：`DISPLAY_SCALE=0.4` 写死，主体 184px，无档位 | **通过**：迷你 124 / 小 147 / 标准 169 / 大 211，默认标准 | `docs/qa-evidence/pet-sizes.png`（离屏 bbox 实测：124 / 147 / 169 / 211） |
+| 6 | 右键菜单与托盘菜单使用克制且语义匹配的 emoji | **不通过**：全中文纯文字 | **通过**：17 项加语义 emoji（✋ 摸摸头 / 📏 体型 / ⚙ 设置 / 🙈 隐藏…） | `menu.py` `populate_menu` |
+| 7 | 先预览再扩展，先 `dev` 再 `package` | 不适用 | 不适用 | 本项目是 `python main.py` 直跑，没有 Electron 打包链路；本轮全部验证都是离屏渲染 + 单测，**没有**生成任何安装包 |
+| 8 | 模板确定性工具链（`pet-spec` / `scaffold` / `audit_project`） | 不适用 | 不适用 | 面向 Electron contract v5；本项目对应物是 `tests/` + `tools/*.py` |
+
+关于第 2 条的口径：这条门禁是为了防止「2–3 帧糊过去」。本项目 maid 是分层 rig，呼吸、眨眼、头发弹簧都是连续的，不存在帧数不足的抖动；但**如果**要严格对齐字面要求，就得给 maid 做 4 帧以上的待机整身帧并接管 idle，代价是丢掉现在的程序化呼吸和视线跟随。这一步没有擅自做。
+
+## 本轮改动
+
+**1. 体型四档（主要改造）**
+
+- 新增 `pet/sizes.py`（不依赖 Qt）：`mini 0.66 / small 0.78 / standard 0.90 / large 1.12`，按 460px 角色身高折算 124–211px。
+- `painting.py`：窗口按 `k = ui_scale` 整体缩放绘制（阴影、位移、精灵、特效同一套变换），不再假设 248×256。
+- `window.py`：`set_pet_scale()` 改窗口尺寸并**把脚底钉在屏幕原处**，只往上/往右长；`part_at_position()` 的命中换算同步乘 `k`，否则点小手会点到空气。
+- `config.py`：`Settings.pet_size` + 读档白名单校验，脏值回退默认。
+- `menu.py` / `app.py`：右键「📏 体型」互斥勾选，`sync_menu` 回填；切换后写回 `config.x/y`。
+- `app.py` 的落地判定：`FEET_Y` 常量全部改成 `window.feet_y`，高 DPI 与体型叠加时脚底不会算错。
+
+**2. 托盘图标兜底**：`isNull()` → `pet.ico` → 32×32 自绘圆点，并记录日志。
+
+**3. 菜单 emoji + 体型子菜单**（与第 1 条同一处改动）。
+
+**4. 接入 `breathe`**：`actions.py` 新增 `ActionSpec("breathe", "深呼吸", "mood", 3.6, "cloud")`，并补齐 `actionclip.py` 关键帧与 6 条台词——项目里「每个动作都有 clip + 至少 6 句台词 + 特效」是硬约束（`test_action_catalog.py` 直接断言），少一样测试就红。动作总数 39 → 40。
+
+**5. 修回被误删的便服走路帧**：工作区里 `walk_1..4.png`、`walk.gif` 处于已删除状态（`git status` 显示 D），导致 `frameanim` 相关 4 个测试直接挂。按 AGENTS.md 用 `tools/rebuild_casual_frames.py` 重新生成后放回，`git status` 已无差异 → 与 HEAD 字节一致。
+
+**6. 测试**：新增 `tests/test_pet_size.py`（7 条：档位区间、脏值回退、缩放几何、脚底钉住、命中测试、渲染身高比例、菜单勾选同步）；`tests/test_flight_ground.py` 的 `FakeWindow` 补 `feet_y/ui_scale`。
+
+## 验证
+
+```powershell
+# 回归
+& .venv\Scripts\python.exe -m pytest tests -q      # 290 passed
+# 体型对照图
+python .build\render_sizes.py                      # -> .build/pet-sizes/size_sheet.png
+# 状态可达性
+python .build\render_states.py                     # -> .build/pet-states/state_sheet.png
+```
+
+离屏实测：窗口 164×169 / 193×200 / 223×230 / 278×287，主体 124 / 147 / 169 / 211px；idle、wave、clap、breathe 四种状态都能出图，整身帧确实盖在 rig 上。
+
+真实 `PetApp` 离屏启动冒烟（临时数据目录）：窗口 223×230、`ui_scale=0.9`、托盘 `icon().isNull()==False`；`_set_pet_size("mini")` → 164×169 且 `settings.pet_size="mini"`，再切 `large` → 278×287，配置正常写回。
+
+**行为变化**：默认体型从 184px 变成 169px（标准档），老配置没有 `pet_size` 字段时按标准档起。想回到原来的大小选「大」（211px）。
+
+## 还没做的（如实列出）
+
+1. **整身帧与 idle 的比例差**：生成帧的发梢比 `idle.png` 短一截、裙摆窄约 12px（512 画布约 2%），动作交叉淡入的 0.12 进度里能看到轻微重影。根治要重开基准帧重生成三套动作，成本高，这轮没动。
+2. **待机帧数口径**：如第 2 条所述，要不要为了字面达标牺牲程序化呼吸，需要你拍板。
+3. **没有真实桌面 soak**：5 分钟稳定性、真人点击/拖拽/托盘交互未跑；本轮结论只覆盖离屏渲染与单测。
+4. **打包**：本项目没有 EXE 打包链路，也不在本轮范围内。
+
+![四档体型](qa-evidence/pet-sizes.png)
+
+![状态可达](qa-evidence/action-states.png)

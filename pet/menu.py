@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QMenu
 
 from .actions import menu_groups
 from .outfits import available_outfits
+from .sizes import PET_SIZE_LABELS
 
 if TYPE_CHECKING:
     from .app import PetApp
@@ -89,14 +90,14 @@ def build_context_menu(app: PetApp) -> QMenu:
 
 # noinspection PyProtectedMember
 def populate_menu(app: PetApp, menu: QMenu, full: bool) -> None:
-    action = menu.addAction("摸摸头")
+    action = menu.addAction("✋ 摸摸头")
     action.triggered.connect(lambda: app._on_clicked("head"))
-    action = menu.addAction("说句话")
+    action = menu.addAction("💬 说句话")
     action.triggered.connect(app._say_something)
-    action = menu.addAction("今天陪得怎么样")
+    action = menu.addAction("📊 今天陪得怎么样")
     action.triggered.connect(app._open_review)
 
-    action_menu = menu.addMenu("做点什么")
+    action_menu = menu.addMenu("🎬 做点什么")
     style_menu(action_menu)
     for group_label, specs in menu_groups():
         group_menu = action_menu.addMenu(group_label)
@@ -107,7 +108,7 @@ def populate_menu(app: PetApp, menu: QMenu, full: bool) -> None:
                 lambda checked=False, kind=spec.id: app._do_action(kind)
             )
 
-    outfit_menu = menu.addMenu("换衣服")
+    outfit_menu = menu.addMenu("👗 换衣服")
     style_menu(outfit_menu)
     outfit_group = QActionGroup(outfit_menu)
     outfit_group.setExclusive(True)
@@ -121,7 +122,21 @@ def populate_menu(app: PetApp, menu: QMenu, full: bool) -> None:
             lambda checked=False, value=outfit.id: app._set_outfit(value)
         )
 
-    pomo_menu = menu.addMenu("一起专注")
+    size_menu = menu.addMenu("📏 体型")
+    style_menu(size_menu)
+    size_group = QActionGroup(size_menu)
+    size_group.setExclusive(True)
+    for value, label in PET_SIZE_LABELS:
+        item = size_menu.addAction(label)
+        item.setCheckable(True)
+        item.setChecked(app.config.settings.pet_size == value)
+        item.setData(f"size:{value}")
+        size_group.addAction(item)
+        item.triggered.connect(
+            lambda checked=False, size_value=value: app._set_pet_size(size_value)
+        )
+
+    pomo_menu = menu.addMenu("⏳ 一起专注")
     style_menu(pomo_menu)
     info = pomo_menu.addAction(pomodoro_info(app))
     info.setEnabled(False)
@@ -134,31 +149,31 @@ def populate_menu(app: PetApp, menu: QMenu, full: bool) -> None:
     item = pomo_menu.addAction("停止")
     item.triggered.connect(app._stop_pomodoro)
 
-    action = menu.addAction("安静一会儿（30 分钟）")
+    action = menu.addAction("🌙 安静一会儿（30 分钟）")
     action.triggered.connect(app._quiet_30)
-    action = menu.addAction("给我起个名字")
+    action = menu.addAction("🏷 给我起个名字")
     action.triggered.connect(app._rename)
-    action = menu.addAction("记住这个位置")
+    action = menu.addAction("📍 记住这个位置")
     action.triggered.connect(app._set_home)
-    action = menu.addAction("回到原位")
+    action = menu.addAction("↩ 回到原位")
     action.triggered.connect(app._go_home)
 
-    settings_menu = menu.addMenu("设置")
+    settings_menu = menu.addMenu("⚙ 设置")
     style_menu(settings_menu)
     add_settings_menu(app, settings_menu)
 
     if full:
         menu.addSeparator()
-        action = menu.addAction("清空记忆")
+        action = menu.addAction("🧹 清空记忆")
         action.triggered.connect(app._clear_memory)
 
     menu.addSeparator()
-    action = menu.addAction("隐藏" if app.window.isVisible() else "显示")
+    action = menu.addAction("🙈 隐藏" if app.window.isVisible() else "👀 显示")
     action.setData("toggle")
     action.triggered.connect(app._toggle_visibility)
-    action = menu.addAction("重启")
+    action = menu.addAction("🔄 重启")
     action.triggered.connect(app._restart)
-    action = menu.addAction("先去睡了")
+    action = menu.addAction("🌛 先去睡了")
     action.triggered.connect(app._exit)
 
 
@@ -176,7 +191,7 @@ def add_settings_menu(app: PetApp, menu: QMenu) -> None:
     action.setData("music")
     action.triggered.connect(lambda checked=False: app._set_music(checked))
 
-    care_menu = menu.addMenu("关怀提醒")
+    care_menu = menu.addMenu("💗 关怀提醒")
     style_menu(care_menu)
     for label, key in (
         ("定时问候", "greet"),
@@ -224,7 +239,7 @@ def add_settings_menu(app: PetApp, menu: QMenu) -> None:
     action.setData("autostart")
     action.triggered.connect(lambda checked=False: app._set_autostart(checked))
 
-    chat_menu = menu.addMenu("话多程度")
+    chat_menu = menu.addMenu("🗣 话多程度")
     style_menu(chat_menu)
     chat_group = QActionGroup(chat_menu)
     chat_group.setExclusive(True)
@@ -259,10 +274,12 @@ def sync_menu(app: PetApp, menu: QMenu | None = None) -> None:
         elif data in ("care_greet", "care_eyes", "care_water", "care_meal"):
             action.setChecked(getattr(app.config.settings, data))
         elif data == "toggle":
-            action.setText("隐藏" if app.window.isVisible() else "显示")
+            action.setText("🙈 隐藏" if app.window.isVisible() else "👀 显示")
         elif isinstance(data, str) and data.startswith("outfit:"):
             action.setChecked(app.config.outfit == data.split(":", 1)[1])
         elif isinstance(data, str) and data.startswith("chattiness:"):
             action.setChecked(app.config.settings.chattiness == data.split(":", 1)[1])
+        elif isinstance(data, str) and data.startswith("size:"):
+            action.setChecked(app.config.settings.pet_size == data.split(":", 1)[1])
         elif data == "pomo_info":
             action.setText(pomodoro_info(app))

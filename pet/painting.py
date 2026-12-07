@@ -17,8 +17,6 @@ from .actions import ALL_ACTIONS
 from .actionframes import ActionFrames
 from .animation import (
     DISPLAY_SCALE,
-    FEET_X,
-    FEET_Y,
     SPRITE_FEET_X,
     SPRITE_FEET_Y,
     SPRITE_SLOT,
@@ -110,15 +108,17 @@ class PaintingMixin:
         painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
 
         state = self.state
+        # 体型缩放倍数：窗口、阴影、位移、精灵统一按它放大/缩小。
+        k = self.ui_scale
         lift = min(0.5, abs(state.hop) / 70.0)
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(0, 0, 0, int(30 * (1.0 - lift * 0.6))))
         painter.drawEllipse(
             QRectF(
-                FEET_X - 27 * (1.0 - lift * 0.4),
-                FEET_Y - 5,
-                54 * (1.0 - lift * 0.4),
-                8,
+                self.feet_x - 27 * k * (1.0 - lift * 0.4),
+                self.feet_y - 5 * k,
+                54 * k * (1.0 - lift * 0.4),
+                8 * k,
             )
         )
 
@@ -128,7 +128,8 @@ class PaintingMixin:
         rotation = state.tilt + self.step_hover(dt)
 
         painter.save()
-        painter.translate(FEET_X, FEET_Y + state.bob + state.hop)
+        painter.translate(self.feet_x, self.feet_y + (state.bob + state.hop) * k)
+        painter.scale(k, k)
         painter.rotate(rotation)
         painter.scale(
             state.facing * state.scale * state.squash_x,

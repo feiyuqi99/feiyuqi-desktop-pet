@@ -41,12 +41,16 @@ CI（`.github/workflows/tests.yml`）在 Windows + Python 3.12 上依次跑 lint
 
 - 单击不同部位：摸头、戳脸、拍手、拍裙子、踩脚，反应不同。
 - 拖动：可以甩出去；设置里可关闭“允许甩抛”。
-- 右键：换装、做动作、专注计时、起名、记住位置、回到原位、安静 30 分钟等。
-- 托盘图标：显示/隐藏、退出。
+- 右键：换装、换体型、做动作、专注计时、起名、记住位置、回到原位、安静 30 分钟等。
+- 托盘图标：显示/隐藏、退出。托盘图标缺失时会退回窗口图标，不会留一块空白。
+- 体型：迷你 124px / 小 147px / 标准 169px / 大 211px（按角色可见身高算），
+  默认标准档，切换时脚底位置不动，选中结果写进 `config.json` 的 `settings.pet_size`。
 
 ## 动作预览
 
-动作库包含 39 个动作，切换时会做短暂姿态混合，关键帧支持分段缓动；专注阶段会播放低优先级的看书循环，喝水/吃饭/番茄钟等任务提醒会触发对应动作。
+动作库包含 40 个动作，切换时会做短暂姿态混合，关键帧支持分段缓动；专注阶段会播放低优先级的看书循环，喝水/吃饭/番茄钟等任务提醒会触发对应动作。
+
+`assets/sprites/maid/actions/` 下的 `breathe / wave / clap` 是整身逐帧动作（各 8 帧），窗口会在动作期间优先播整身帧，播完自动回落到 rig。`breathe`（深呼吸）挂在小情绪分组，可手动触发。
 
 ```powershell
 python tools/preview_actions.py --outfit maid
@@ -68,7 +72,9 @@ pet/
   behavior.py     状态机（idle/wander/nap/action/drag/fall）
   actions.py      动作注册表（菜单、时长、表情、特效）
   actionclip.py   动作关键帧
+  actionframes.py 整身逐帧动作（breathe/wave/clap）
   frameanim.py    便服逐帧 idle/walk
+  sizes.py        体型四档（不依赖 Qt）
   rig.py          分层骨骼与弹簧动画
   support.py      Windows 窗口/输入框支撑面检测
   uia.py          UI Automation 输入框扫描

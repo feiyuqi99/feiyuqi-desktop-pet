@@ -12,6 +12,7 @@ from typing import Any
 
 from .care import CareState
 from .outfits import available_ids
+from .sizes import DEFAULT_PET_SIZE, pet_size_kind
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 _PORTABLE_DATA_DIR = BASE_DIR / "data"
@@ -91,6 +92,7 @@ class Settings:
     care_eyes: bool = True
     care_water: bool = True
     care_meal: bool = True
+    pet_size: str = DEFAULT_PET_SIZE
 
 
 @dataclass
@@ -213,6 +215,8 @@ def _load_settings(raw: Any) -> Settings:
                 setattr(settings, key, _coerce_bool(raw[key], getattr(settings, key)))
         if raw.get("chattiness") in CHATTINESS:
             settings.chattiness = raw["chattiness"]
+        if "pet_size" in raw:
+            settings.pet_size = pet_size_kind(raw["pet_size"])
     return settings
 
 

@@ -1,0 +1,21 @@
+{
+  "action": "clap",
+  "outfit": "maid",
+  "fps": 8,
+  "loop": false,
+  "frames": 8,
+  "canvas": [
+    512,
+    512
+  ],
+  "feet": [
+    256,
+    499
+  ],
+  "reference": [
+    "../../idle.png",
+    "../../happy.png"
+  ],
+  "model": "seedream-5.5",
+  "prompt_version": "1.0"
+}

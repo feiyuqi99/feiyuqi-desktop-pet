@@ -95,6 +95,7 @@ NEW_ACTIONS = (
     ),
     ActionSpec("hum", "哼个调", "talent", 3.0, "happy", "sway", "music"),
     ActionSpec("think", "想一想", "mood", 2.8, "confused", "sway", "question"),
+    ActionSpec("breathe", "深呼吸", "mood", 3.6, "neutral", effect="cloud"),
     ActionSpec("sigh", "叹口气", "mood", 2.6, "sleepy", "nod", "cloud"),
     ActionSpec("giggle", "偷着乐", "mood", 2.2, "happy", "bounce", "note"),
     ActionSpec("shy", "有点害羞", "mood", 2.6, "shy", "sway", "blush"),

@@ -42,10 +42,11 @@ def ctx(now: float) -> BehaviorContext:
     )
 
 
-def test_exactly_thirty_new_actions():
-    assert len(NEW_ACTIONS) == 30
+def test_new_action_count_is_pinned():
+    # 30 是首批动作的基线，31 是后加的「深呼吸」（整身逐帧试点的一部分）。
+    assert len(NEW_ACTIONS) == 31
     ids = [spec.id for spec in NEW_ACTIONS]
-    assert len(set(ids)) == 30
+    assert len(set(ids)) == 31
     labels = [spec.label for spec in ALL_ACTIONS.values()]
     assert len(set(labels)) == len(labels)
 

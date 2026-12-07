@@ -14,13 +14,13 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from PySide6.QtCore import QIODevice, QObject, QPoint, QTimer, Qt
-from PySide6.QtGui import QFont, QGuiApplication, QIcon
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QSystemTrayIcon
 
 from . import menu
 from .actions import ALERT_ACTIONS
-from .animation import FEET_Y, SpriteLibrary
+from .animation import SpriteLibrary, pet_scale, pet_size_kind
 from .audio import AudioMonitor, MusicState
 from .behavior import Behavior, BehaviorContext
 from .bubble import BubbleManager
@@ -52,6 +52,7 @@ from . import physics
 
 ROOT = Path(__file__).resolve().parent.parent
 TRAY_ICON = ROOT / "assets" / "icons" / "tray.png"
+WINDOW_ICON = ROOT / "assets" / "icons" / "pet.ico"
 SINGLE_NAME = "ClaudePetInstance"
 # Windows rounds a coarse 33ms timer up to ~47ms, so she renders at ~21fps. That is
 # deliberate: a precise timer at 30fps measured 7.2% of a core against 2.9% here.
@@ -147,6 +148,9 @@ class PetApp(QObject):
         self.sprites = SpriteLibrary()
         self.sprites.preload(self.config.outfit)
         self.window = PetWindow(self.sprites, self.build_context_menu)
+        self.window.set_pet_scale(
+            pet_scale(self.config.settings.pet_size), keep_feet=False
+        )
         self.window.set_outfit(self.config.outfit)
         self.window.clicked.connect(self._on_clicked)
         self.window.double_clicked.connect(self._on_double_clicked)
@@ -185,7 +189,23 @@ class PetApp(QObject):
         if self.config.settings.music:
             self.audio.start()
 
-        self.tray = QSystemTrayIcon(QIcon(str(TRAY_ICON)), self.qt_app)
+        icon = QIcon(str(TRAY_ICON))
+        if icon.isNull():
+            # 图标缺失在高分屏上表现为托盘里一块空白，很难排查；退回到窗口图标，
+            # 再不行就用 Qt 自绘的占位圆点，保证托盘始终能点。
+            logging.warning("tray icon missing: %s", TRAY_ICON)
+            icon = QIcon(str(WINDOW_ICON)) if WINDOW_ICON.exists() else QIcon()
+            if icon.isNull():
+                pixmap = QPixmap(32, 32)
+                pixmap.fill(Qt.transparent)
+                fallback = QPainter(pixmap)
+                fallback.setRenderHint(QPainter.Antialiasing, True)
+                fallback.setPen(Qt.NoPen)
+                fallback.setBrush(QColor("#D97757"))
+                fallback.drawEllipse(2, 2, 28, 28)
+                fallback.end()
+                icon = QIcon(pixmap)
+        self.tray = QSystemTrayIcon(icon, self.qt_app)
         self._tray_menu = menu.build_tray_menu(self)
         self.tray.setContextMenu(self._tray_menu)
         self.tray.activated.connect(self._on_tray_activated)
@@ -697,7 +717,7 @@ class PetApp(QObject):
             self.config.mood = change(self.config.mood, -2)
             self.config.mood_updated_at = now
         geometry = self._screen_geometry()
-        feet = self.window.y() + FEET_Y
+        feet = self.window.y() + self.window.feet_y
         floor_feet = self._feet_floor(geometry)
         center = self.window.x() + self.window.width() // 2
         inputs = self._inputs()
@@ -712,7 +732,7 @@ class PetApp(QObject):
             target = floor_feet if surface is None else float(surface)
         calm = abs(vx) < 80 and abs(vy) < 80
         if calm and top is not None:
-            self.window.move(self.window.x(), int(round(target - FEET_Y)))
+            self.window.move(self.window.x(), int(round(target - self.window.feet_y)))
             self._flying = False
             self._grounded = False
             self._input_host = support.input_host_at(center, top, inputs) or 0
@@ -735,7 +755,7 @@ class PetApp(QObject):
         self._save_state()
 
     def _feet_floor(self, geometry) -> float:
-        return geometry.bottom() - (self.window.height() - FEET_Y) + 1
+        return geometry.bottom() - (self.window.height() - self.window.feet_y) + 1
 
     def _exclude_hwnds(self) -> frozenset[int]:
         handles = {int(self.window.winId())}
@@ -801,7 +821,7 @@ class PetApp(QObject):
             lost = False
             if now >= self._support_check_at:
                 self._support_check_at = now + 0.12
-                feet = y + FEET_Y
+                feet = y + self.window.feet_y
                 floor_feet = self._feet_floor(geometry)
                 if feet >= floor_feet - 2:
                     self._input_host = 0
@@ -841,7 +861,7 @@ class PetApp(QObject):
             y,
             self._vx,
             self._vy,
-            self._fall_target - FEET_Y,
+            self._fall_target - self.window.feet_y,
             float(geometry.top()),
             left,
             right,
@@ -850,7 +870,7 @@ class PetApp(QObject):
         x, y = result.x, result.y
         self._vx, self._vy = result.vx, result.vy
         if previous < 0.0 <= self._vy:
-            surface = self._surface_below(y + FEET_Y, self._feet_floor(geometry))
+            surface = self._surface_below(y + self.window.feet_y, self._feet_floor(geometry))
             if surface is not None:
                 self._fall_target = float(surface)
         if result.landed:
@@ -867,7 +887,7 @@ class PetApp(QObject):
         if now < self._support_check_at:
             return
         self._support_check_at = now + 0.5
-        feet = self.window.y() + FEET_Y
+        feet = self.window.y() + self.window.feet_y
         floor_feet = self._feet_floor(geometry)
         if feet >= floor_feet - 2:
             self._input_host = 0
@@ -1049,6 +1069,19 @@ class PetApp(QObject):
         }.get(outfit, "outfit_change")
         self.behavior.express("sparkle", time.time(), 1.4)
         self._speak(event, self._context(time.time()), force=True)
+        self._save_state()
+
+    def _set_pet_size(self, size: str) -> None:
+        """切换体型档位：脚底钉住不动，只让窗口往上/往右长，避免宠物跳一下。"""
+        kind = pet_size_kind(size)
+        if kind == self.config.settings.pet_size and abs(
+            self.window.ui_scale - pet_scale(kind)
+        ) < 1e-3:
+            return
+        self.config.settings.pet_size = kind
+        self.window.set_pet_scale(pet_scale(kind), keep_feet=True)
+        self.config.x = self.window.x()
+        self.config.y = self.window.y()
         self._save_state()
 
     def _start_focus(self) -> None:

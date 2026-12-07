@@ -1,0 +1,22 @@
+{
+  "action": "breathe",
+  "outfit": "maid",
+  "fps": 8,
+  "loop": true,
+  "frames": 8,
+  "canvas": [
+    512,
+    512
+  ],
+  "feet": [
+    256,
+    499
+  ],
+  "reference": [
+    "../../idle.png",
+    "../../happy.png"
+  ],
+  "model": "seedream-5.5 + warp",
+  "prompt_version": "1.0",
+  "note": "呼吸幅度只有几像素，逐帧生图会让头部与身体比例来回漂，故用准帧做形变生成中间帧。"
+}

@@ -73,6 +73,11 @@ class PetWindow(PaintingMixin, QWidget):
         self.setAutoFillBackground(False)
         self.setFocusPolicy(Qt.NoFocus)
         self.setMouseTracking(True)
+        # 体型：_ui_scale 是相对基准画布（DISPLAY_SCALE=0.4）的倍率，
+        # 绘制时整体按它缩放，脚底落在 _feet_x/_feet_y。
+        self._ui_scale = 1.0
+        self._feet_x = FEET_X
+        self._feet_y = FEET_Y
         self.setFixedSize(WINDOW_WIDTH, WINDOW_HEIGHT)
         self.setWindowTitle("小橘")
         if ICON_PATH.exists():
@@ -108,10 +113,41 @@ class PetWindow(PaintingMixin, QWidget):
         self.show()
         self.raise_()
 
+    @property
+    def ui_scale(self) -> float:
+        return self._ui_scale
+
+    @property
+    def feet_x(self) -> float:
+        return self._feet_x
+
+    @property
+    def feet_y(self) -> float:
+        """窗口顶边到脚底的像素距离，随体型缩放。"""
+        return self._feet_y
+
+    def set_pet_scale(self, scale: float, keep_feet: bool = True) -> None:
+        """切换体型。keep_feet=True 时保持脚底在屏幕上的位置不动，只改窗口大小。"""
+        scale = max(0.5, min(1.6, float(scale)))
+        if abs(scale - self._ui_scale) < 1e-3:
+            return
+        old_center = self.x() + self.width() / 2.0
+        old_feet = self.y() + self._feet_y
+        self._ui_scale = scale
+        width = max(120, round(WINDOW_WIDTH * scale))
+        height = max(120, round(WINDOW_HEIGHT * scale))
+        self._feet_x = width / 2.0
+        self._feet_y = FEET_Y * scale
+        self.setFixedSize(width, height)
+        if keep_feet:
+            self.move(round(old_center - width / 2.0), round(old_feet - self._feet_y))
+        self.update()
+
     def part_at_position(self, pos: QPointF) -> str | None:
-        y = pos.y() - self.state.hop
-        sx = int(round(SPRITE_FEET_X + (pos.x() - FEET_X) / DISPLAY_SCALE))
-        sy = int(round(SPRITE_FEET_Y + (y - FEET_Y) / DISPLAY_SCALE))
+        k = self._ui_scale
+        y = pos.y() - self.state.hop * k
+        sx = int(round(SPRITE_FEET_X + (pos.x() - self._feet_x) / (DISPLAY_SCALE * k)))
+        sy = int(round(SPRITE_FEET_Y + (y - self._feet_y) / (DISPLAY_SCALE * k)))
         if self.sprites.alpha_at(self.outfit, "idle", sx, sy) < 24:
             return None
         return part_at(sx, sy)

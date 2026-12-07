@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 import pet.app as app_module
-from pet.app import FEET_Y, PetApp
+from pet.animation import FEET_Y
+from pet.app import PetApp
 from pet.behavior import Behavior
 
 
@@ -15,6 +16,9 @@ class FakeWindow:
         self.x_pos = 1000.0
         self.y_pos = 1100.0
         self.moves = 0
+        # 真窗口按体型缩放；这里固定成基准档，脚底离窗口顶边 240px。
+        self.feet_y = FEET_Y
+        self.ui_scale = 1.0
 
     def x(self) -> int:
         return int(self.x_pos)

@@ -258,6 +258,13 @@ LINES_EXTRA = [
     L('缓缓就好。', 'action_sigh'),
     L('继续吧。', 'action_sigh'),
     L('叹完舒服点。', 'action_sigh'),
+    # breathe
+    L('吸气——', 'action_breathe'),
+    L('呼……慢一点。', 'action_breathe'),
+    L('把气沉下去。', 'action_breathe'),
+    L('肩膀松开了。', 'action_breathe'),
+    L('再来一次。', 'action_breathe'),
+    L('呼，好多了。', 'action_breathe'),
     # giggle
     L('嘿嘿。', 'action_giggle'),
     L('想到一件好笑的事。', 'action_giggle'),

@@ -371,6 +371,14 @@ CLIPS: dict[str, Clip] = {
         K(0.78, head_dy=3.0, head_angle=2.0, body_dy=2.0, body_angle=1.0),
         K(1.0),
     ),
+    # 整身帧只覆盖前面约 1 秒，这一段负责收尾，别让呼吸僵在最后一帧。
+    "breathe": C(
+        NEUTRAL,
+        K(0.3, head_dy=-2.0, body_dy=-1.5, body_angle=-1.0, whole_dy=-1.0, hair_angle=1.0),
+        K(0.55, head_dy=-3.0, body_dy=-2.0, body_angle=-1.5, whole_dy=-2.0),
+        K(0.82, head_dy=1.0, body_dy=0.5, body_angle=1.0, whole_dy=1.0),
+        K(1.0),
+    ),
     "giggle": C(
         NEUTRAL,
         K(0.14, arm=0.65, arm_angle=20.0, hand_dx=-12.0, hand_dy=4.0, body_dy=-2.0, head_dy=-1.0, head_angle=-3.0),

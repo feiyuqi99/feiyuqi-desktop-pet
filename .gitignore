@@ -22,6 +22,7 @@ venv/
 # 临时产物
 vibe_images/
 assets/raw/gen/
+.build/
 _out/
 _out.txt
 _repro/

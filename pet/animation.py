@@ -7,6 +7,13 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QImage, QPixmap
 
 from .outfits import available_ids
+from .sizes import (  # noqa: F401  重新导出，调用方可以只 import animation
+    DEFAULT_PET_SIZE,
+    PET_SIZE_LABELS,
+    PET_SIZES,
+    pet_scale,
+    pet_size_kind,
+)
 
 SPRITE_DIR = Path(__file__).resolve().parent.parent / "assets" / "sprites"
 SPRITE_SIZE = 512
@@ -19,6 +26,16 @@ FEET_Y = 500 * DISPLAY_SCALE + FRAME_HEAD_ROOM
 WINDOW_WIDTH = 248
 WINDOW_HEIGHT = int(FEET_Y) + 16
 FEET_X = WINDOW_WIDTH / 2
+
+# 体型档位：定义在 sizes.py（不依赖 Qt），这里重新导出方便调用方只 import animation。
+BODY_HEIGHT = 460
+
+
+def body_height(kind_or_scale: str | float) -> float:
+    """该档位下角色在屏幕上的可见身高（像素）。"""
+    k = pet_scale(kind_or_scale) if isinstance(kind_or_scale, str) else kind_or_scale
+    return BODY_HEIGHT * DISPLAY_SCALE * k
+
 
 OUTFITS = available_ids()
 FRAMES = ("idle", "blink", "happy")
