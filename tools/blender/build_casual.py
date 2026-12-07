@@ -15,12 +15,14 @@ TAU = math.tau
 PREVIEW = True
 
 
+# noinspection PyShadowingNames
 def srgb(hexstr):
     h = hexstr.lstrip("#")
     vals = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
     return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in vals)
 
 
+# noinspection PyShadowingNames
 def mat(name, hexstr, rough=0.62, metallic=0.0, spec=0.2):
     m = bpy.data.materials.get(name)
     if m:
@@ -44,6 +46,7 @@ def mat(name, hexstr, rough=0.62, metallic=0.0, spec=0.2):
     return m
 
 
+# noinspection PyShadowingNames
 def iris_material():
     m = mat("Iris", "#E8912F", rough=0.34, spec=0.32)
     nodes = m.node_tree.nodes
@@ -65,6 +68,7 @@ def iris_material():
     return m
 
 
+# noinspection PyShadowingNames
 def clear_scene():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
@@ -76,6 +80,7 @@ def clear_scene():
     bpy.data.orphans_purge(do_recursive=True)
 
 
+# noinspection PyShadowingNames
 def new_collection(name):
     coll = bpy.data.collections.new(name)
     bpy.context.scene.collection.children.link(coll)
@@ -83,6 +88,7 @@ def new_collection(name):
     return coll
 
 
+# noinspection PyShadowingNames
 def finish(obj, name, material, smooth=True):
     obj.name = name
     obj.data.name = name
@@ -94,6 +100,7 @@ def finish(obj, name, material, smooth=True):
     return obj
 
 
+# noinspection PyShadowingNames
 def sphere(name, loc, scale, material, seg=48, ring=24, rot=(0.0, 0.0, 0.0), smooth=True):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=ring, radius=1.0, location=loc)
     obj = bpy.context.active_object
@@ -104,6 +111,7 @@ def sphere(name, loc, scale, material, seg=48, ring=24, rot=(0.0, 0.0, 0.0), smo
     return finish(obj, name, material, smooth)
 
 
+# noinspection PyShadowingNames
 def tapered(name, p1, p2, r1, r2, material, verts=32, bevel=0.006, smooth=True):
     a, b = Vector(p1), Vector(p2)
     vec = b - a
@@ -118,6 +126,7 @@ def tapered(name, p1, p2, r1, r2, material, verts=32, bevel=0.006, smooth=True):
     return finish(obj, name, material, smooth)
 
 
+# noinspection PyShadowingNames,DuplicatedCode
 def lathe(name, profile, material, segments=64, y_scale=1.0):
     verts = []
     faces = []
@@ -149,6 +158,7 @@ def lathe(name, profile, material, segments=64, y_scale=1.0):
     return finish(obj, name, material, smooth=True)
 
 
+# noinspection PyShadowingNames
 def strap(name, loc, scale, material, rot=(0.0, 0.0, 0.0)):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
     obj = bpy.context.active_object
@@ -161,6 +171,7 @@ def strap(name, loc, scale, material, rot=(0.0, 0.0, 0.0)):
     return finish(obj, name, material, smooth=True)
 
 
+# noinspection PyShadowingNames
 def hair_strand(name, pts, radii, material, flatten=0.5, bevel_res=3):
     y0 = sum(p[1] for p in pts) / len(pts)
     cu = bpy.data.curves.new(name, "CURVE")
@@ -191,10 +202,12 @@ def hair_strand(name, pts, radii, material, flatten=0.5, bevel_res=3):
     return finish(obj, name, material, smooth=True)
 
 
+# noinspection PyShadowingNames,DuplicatedCode
 def catmull(a, b, c, d, t):
     return 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t)
 
 
+# noinspection PyShadowingNames,DuplicatedCode
 def hair_lock(name, pts, widths, depths, material, normal=(0.0, -1.0, 0.0), steps=7, sides=12):
     points = [Vector(p) for p in pts]
     samples = []
@@ -242,6 +255,7 @@ def hair_lock(name, pts, widths, depths, material, normal=(0.0, -1.0, 0.0), step
     return finish(obj, name, material, smooth=True)
 
 
+# noinspection PyShadowingNames
 def ribbon(name, pts, width_start, width_end, material, u=(1.0, 0.0, 0.0)):
     u = Vector(u).normalized()
     verts = []
@@ -269,6 +283,7 @@ def ribbon(name, pts, width_start, width_end, material, u=(1.0, 0.0, 0.0)):
     return finish(obj, name, material, smooth=False)
 
 
+# noinspection PyShadowingNames
 def flower(name, center, normal, diameter, petal_w, petal_thick, material, center_mat, count=10):
     center = Vector(center)
     n = Vector(normal).normalized()
@@ -307,6 +322,7 @@ def flower(name, center, normal, diameter, petal_w, petal_thick, material, cente
     sphere(f"{name}_CenterHi", center + n * (petal_thick * 1.7), (diameter * 0.055, diameter * 0.055, petal_thick * 0.8), mat("Flower_Hi", "#F2A64B"), seg=14, ring=8, rot=rot)
 
 
+# noinspection PyShadowingNames
 def bow(name, center, normal, material):
     center = Vector(center)
     n = Vector(normal).normalized()
@@ -338,11 +354,13 @@ def bow(name, center, normal, material):
     sphere(f"{name}_Knot", center + n * 0.006, (0.008, 0.011, 0.005), material, seg=24, ring=12, rot=rot)
 
 
+# noinspection PyShadowingNames
 def look_at(obj, target):
     direction = Vector(target) - obj.location
     obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
+# noinspection PyShadowingNames
 def setup_studio(scene, studio_coll, casual_coll):
     world = bpy.data.worlds.new("StudioWorld")
     world.use_nodes = True
@@ -421,6 +439,7 @@ def setup_studio(scene, studio_coll, casual_coll):
     return cam
 
 
+# noinspection PyShadowingNames
 def configure_render(scene):
     scene.render.engine = "BLENDER_EEVEE"
     scene.eevee.taa_render_samples = 24 if PREVIEW else 48
@@ -436,6 +455,7 @@ def configure_render(scene):
     scene.view_settings.exposure = -0.30
 
 
+# noinspection PyShadowingNames
 def main():
     clear_scene()
     scene = bpy.context.scene

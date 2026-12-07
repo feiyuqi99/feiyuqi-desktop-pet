@@ -10,20 +10,18 @@
 
 新增 `pet/outfits.py` 作为唯一来源：id、中文名、排序。菜单、`Config.outfit` 校验、`SpriteLibrary` 预加载、`tools/build_sprites.py` 共用这一份。最终 12 套：
 
-| id | 名称 |
-|---|---|
-| maid | 女仆装 |
-| casual | 便服 |
-| jk | JK 水手服 |
-| pajama | 居家睡衣 |
-| sport | 运动服 |
-| sweater | 宽松毛衣 |
-| yukata | 浴衣 |
-| qipao | 旗袍 |
-| santa | 圣诞装 |
-| raincoat | 雨衣 |
-| trench | 风衣围巾 |
-| witch | 魔女 |
+- `maid`：女仆装
+- `casual`：便服
+- `jk`：JK 水手服
+- `pajama`：居家睡衣
+- `sport`：运动服
+- `sweater`：宽松毛衣
+- `yukata`：浴衣
+- `qipao`：旗袍
+- `santa`：圣诞装
+- `raincoat`：雨衣
+- `trench`：风衣围巾
+- `witch`：魔女
 
 ### 素材生成与切层
 

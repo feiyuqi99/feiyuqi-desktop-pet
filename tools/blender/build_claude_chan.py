@@ -37,6 +37,7 @@ for name in ['01_Skin', '02_Face', '03_Hair', '04_Outfit', '05_Accessories', '06
 CHAR_COLS = [COLS[n] for n in COLS if not n.startswith('90') and not n.startswith('06')]
 
 
+# noinspection PyShadowingNames
 def move_to(obj, col):
     for c in list(obj.users_collection):
         c.objects.unlink(obj)
@@ -44,15 +45,18 @@ def move_to(obj, col):
     return obj
 
 
+# noinspection PyShadowingNames
 def linear(v):
     return v / 12.92 if v < 0.04045 else ((v + 0.055) / 1.055) ** 2.4
 
 
+# noinspection PyShadowingNames
 def rgba(h):
     h = h.lstrip('#')
     return tuple(linear(int(h[i:i+2], 16) / 255) for i in (0, 2, 4)) + (1,)
 
 
+# noinspection PyShadowingNames
 def mat(name, color, rough=0.5, metal=0.0, subsurface=0.0, emission=0.0):
     m = bpy.data.materials.new(name)
     m.diffuse_color = rgba(color)
@@ -109,11 +113,13 @@ M = {
 }
 
 
+# noinspection PyShadowingNames
 def assign(obj, material):
     obj.data.materials.append(material)
     return obj
 
 
+# noinspection PyShadowingNames
 def smooth(obj):
     if obj.type == 'MESH':
         for p in obj.data.polygons:
@@ -121,6 +127,7 @@ def smooth(obj):
     return obj
 
 
+# noinspection PyShadowingNames
 def mesh(name, verts, faces, material, col):
     me = bpy.data.meshes.new(name + '_Mesh')
     me.from_pydata(verts, [], faces)
@@ -133,6 +140,7 @@ def mesh(name, verts, faces, material, col):
     return ob
 
 
+# noinspection PyShadowingNames
 def uv(name, loc, scale, material, col, seg=40, rings=24):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, location=loc)
     ob = bpy.context.object
@@ -144,6 +152,7 @@ def uv(name, loc, scale, material, col, seg=40, rings=24):
     return ob
 
 
+# noinspection PyShadowingNames
 def curve(name, pts, radius, material, col, cyclic=False, resolution=3):
     cu = bpy.data.curves.new(name + '_Curve', 'CURVE')
     cu.dimensions = '3D'
@@ -163,6 +172,7 @@ def curve(name, pts, radius, material, col, cyclic=False, resolution=3):
     return ob
 
 
+# noinspection PyShadowingNames,DuplicatedCode
 def catmull(points, steps=8):
     p = [Vector(v) for v in points]
     result = []
@@ -175,6 +185,7 @@ def catmull(points, steps=8):
     return result
 
 
+# noinspection PyShadowingNames
 def interp_profile(values, t):
     q = t * (len(values) - 1)
     i = min(int(q), len(values) - 2)
@@ -182,6 +193,7 @@ def interp_profile(values, t):
     return values[i] * (1-f) + values[i+1] * f
 
 
+# noinspection PyShadowingNames,DuplicatedCode
 def lock(name, points, widths, depths, material, col=COLS['03_Hair'], steps=8, sides=12):
     centers = catmull(points, steps)
     verts, faces = [], []
@@ -232,6 +244,7 @@ for z, rx, ry, yc in head_sections:
     for j in range(N):
         a = 2*pi*j/N
         verts.append((rx*cos(a), yc+ry*sin(a), z))
+# noinspection DuplicatedCode
 for i in range(len(head_sections)-1):
     for j in range(N):
         faces.append((i*N+j, i*N+(j+1)%N, (i+1)*N+(j+1)%N, (i+1)*N+j))
@@ -243,6 +256,7 @@ sub.levels = 2
 sub.render_levels = 2
 
 
+# noinspection PyShadowingNames
 def section_at(z):
     for i in range(len(head_sections)-1):
         a, b = head_sections[i], head_sections[i+1]
@@ -252,12 +266,14 @@ def section_at(z):
     return head_sections[0][1:] if z < head_sections[0][0] else head_sections[-1][1:]
 
 
+# noinspection PyShadowingNames
 def face_y(x, z, offset=.02):
     rx, ry, yc = section_at(z)
     q = max(.02, 1 - (x/max(rx, .01))**2)
     return yc - ry*sqrt(q) - offset
 
 
+# noinspection PyShadowingNames,DuplicatedCode
 def face_patch(name, cx, cz, rx, rz, material, offset=.025, shape='ellipse', tilt=0, rings=4, segments=64):
     verts = [(cx, face_y(cx, cz, offset), cz)]
     for r in range(1, rings+1):
@@ -363,8 +379,11 @@ for i in range(POLAR+1):
         theta = .008 + (theta_max-.008)*t
         rx, ry, rz = 1.17, .845, 1.245
         verts.append((rx*sin(theta)*cos(phi), .06+ry*sin(theta)*sin(phi), 5.00+rz*cos(theta)))
+# noinspection DuplicatedCode
 for i in range(POLAR):
+    # noinspection DuplicatedCode
     for j in range(AZ):
+        # noinspection DuplicatedCode
         faces.append((i*AZ+j, i*AZ+(j+1)%AZ, (i+1)*AZ+(j+1)%AZ, (i+1)*AZ+j))
 cap = mesh('Hair cap | clean curved hairline', verts, faces, M['hair'], hair_col)
 sub = cap.modifiers.new('Smooth scalp', 'SUBSURF')
@@ -475,6 +494,7 @@ for z,rx,ry in body_rows:
         a = 2*pi*j/RN
         wrinkle = .013*sin(5*a+z*2) * (1 if z<2.5 else .4)
         verts.append(((rx+wrinkle)*cos(a),(ry+wrinkle)*sin(a),z))
+# noinspection DuplicatedCode
 for i in range(len(body_rows)-1):
     for j in range(RN):
         faces.append((i*RN+j,i*RN+(j+1)%RN,(i+1)*RN+(j+1)%RN,(i+1)*RN+j))
@@ -490,7 +510,9 @@ v=[]; f=[]
 for z,rx,ry in hem_rows:
     for j in range(RN):
         a=2*pi*j/RN; v.append((rx*cos(a),ry*sin(a),z))
+# noinspection DuplicatedCode
 for i in range(2):
+    # noinspection DuplicatedCode
     for j in range(RN): f.append((i*RN+j,i*RN+(j+1)%RN,(i+1)*RN+(j+1)%RN,(i+1)*RN+j))
 mesh('Hoodie | cream hem band',v,f,M['cream_shadow'],out)
 
@@ -541,6 +563,7 @@ for s, side in [(-1,'L'),(1,'R')]:
 # -----------------------------------------------------------------------------
 acc = COLS['05_Accessories']
 
+# noinspection PyShadowingNames
 def sunflower(name, center, radius, col=acc, petals=10):
     cx,cy,cz=center
     for j in range(petals):
@@ -558,6 +581,7 @@ def sunflower(name, center, radius, col=acc, petals=10):
         uv(name+' | seed %02d'%j,(cx+sin(a)*r,cy-.195,cz+cos(a)*r),(radius*.022,radius*.018,radius*.022),M['orange_dark'],col,16,10)
 
 
+# noinspection PyShadowingNames
 def ribbon(name, points, material, thickness=.035, bevel=.025):
     ob=mesh(name,points,[tuple(range(len(points)))],material,acc)
     sol=ob.modifiers.new('Ribbon thickness','SOLIDIFY'); sol.thickness=thickness
@@ -603,6 +627,7 @@ bpy.context.view_layer.objects.active=rig
 rig.select_set(True)
 bpy.ops.object.mode_set(mode='EDIT')
 
+# noinspection PyShadowingNames
 def bone(name, head, tail, parent=None):
     b=arm_data.edit_bones.new(name); b.head=head; b.tail=tail
     if parent: b.parent=arm_data.edit_bones[parent]
@@ -705,6 +730,7 @@ if not any(link.to_node == wo and link.to_socket == wo.inputs['Surface'] for lin
 bg.inputs['Color'].default_value=(1.0,.86,.74,1)
 bg.inputs['Strength'].default_value=.55
 
+# noinspection PyShadowingNames
 def area(name,loc,energy,color,size,target):
     data=bpy.data.lights.new(name,'AREA'); data.energy=energy; data.color=color; data.shape='DISK'; data.size=size
     ob=bpy.data.objects.new(name,data); studio.objects.link(ob); ob.location=loc
@@ -761,6 +787,7 @@ bpy.ops.export_scene.gltf(filepath=glb_path,export_format='GLB',use_selection=Tr
     export_apply=False,export_extras=True)
 
 
+# noinspection PyShadowingNames
 def render_view(filename, position, target, scale, res=(900,1000)):
     cam.location=position
     cam.rotation_euler=(Vector(target)-cam.location).to_track_quat('-Z','Y').to_euler()

@@ -1,1 +1,2 @@
+# 6.12.x 在当前 Windows + Python 3.14 上 QtCore DLL 加载失败，暂固定 6.11.0。
 PySide6==6.11.0

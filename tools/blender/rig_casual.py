@@ -39,6 +39,7 @@ for bone in list(edit_bones):
     edit_bones.remove(bone)
 
 
+# noinspection PyShadowingNames
 def add_bone(name, head, tail, parent=None, connected=False):
     bone = edit_bones.new(name)
     bone.head = head
@@ -74,6 +75,7 @@ bpy.ops.object.mode_set(mode="OBJECT")
 arm.data.display_type = "OCTAHEDRAL"
 
 
+# noinspection PyShadowingNames
 def bone_parent(obj, bone_name):
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
@@ -83,6 +85,7 @@ def bone_parent(obj, bone_name):
     bpy.ops.object.parent_set(type="BONE", keep_transform=True)
 
 
+# noinspection PyShadowingNames
 def clear_parent_keep(obj):
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
@@ -125,6 +128,7 @@ for obj in bpy.data.objects:
         bone = "foot.L" if obj.name.endswith("_L") else "foot.R"
         bone_parent(obj, bone)
 
+# noinspection PyShadowingNames
 def make_lash(name, lid, material, points, radius):
     cu = bpy.data.curves.new(name, "CURVE")
     cu.dimensions = "3D"
@@ -175,12 +179,14 @@ scene.frame_start = 1
 scene.frame_end = 90
 
 
+# noinspection PyShadowingNames
 def key_rot(bone, frame, xyz_deg):
     pb = arm.pose.bones[bone]
     pb.rotation_euler = (math.radians(xyz_deg[0]), math.radians(xyz_deg[1]), math.radians(xyz_deg[2]))
     pb.keyframe_insert(data_path="rotation_euler", frame=frame)
 
 
+# noinspection PyShadowingNames
 def key_scale(bone, frame, scale):
     pb = arm.pose.bones[bone]
     pb.scale = scale
@@ -223,6 +229,7 @@ for fcurve in fcurves:
 scene.frame_set(1)
 
 
+# noinspection PyShadowingNames
 def look_at(obj, target):
     direction = Vector(target) - obj.location
     obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
