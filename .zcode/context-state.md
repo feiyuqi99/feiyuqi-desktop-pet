@@ -1,13 +1,14 @@
 # 当前上下文状态
 
-- 目标：给整身动作补画中间帧，让循环播放真正连续。
+- 目标：让女仆装之外的 11 套装扮也能播整身动作（挥手 / 鼓掌 / 呼吸）。
 - 已完成：
-  - 挥手 / 鼓掌 8 → 16 帧：相邻帧作参考补画 8 张过渡姿态（提示词固定"以图 A 为底图做最小修改"），`tools/key_action_frames.py` 抠像归一化后与原 8 帧交错；`meta.json` fps 16、loop false
-  - 呼吸 8 → 24 → 48 帧：`tools/make_breathe.py --frames 48 --fps 16`，3 秒一圈
-  - `pet/actions.py`：鼓掌 2.2s → 2.0s，两轮整
-  - 证据：`docs/qa-evidence/action-playback-{wave,clap,breathe}.gif`（30fps 实拍窗口，已删旧对比图）
-  - `docs/pet-qa-report.md` 新增"第二轮：补画中间帧"；`docs/action-frame-prompts.md` 帧数/帧率规范改为 16fps
-- 验证：295 passed / 0 failed；采样覆盖 wave/clap 全部 16 索引、breathe 40 个索引
-- 提交：`a386fd6`；此前 `6f47220`、`13998ea`、`5775e9e` 均未推送
-- 下一步：`git push` 仍被网络阻断；若还嫌不够顺，只能继续加帧或上补间模型
+  - 侦察确认非女仆装扮只有静态 idle（`window.uses_action_frames()` 返回 False），`witch/actions/wave_both` 是未引用的遗留目录。
+  - 姿态帧生成：以各装扮 `idle.png` 为图 A、女仆动作帧为图 B，让模型"摆同一姿态"，每套 6 张挥手 + 3 张鼓掌，第 1/8 帧复用 idle。
+  - `tools/build_outfit_actions.py <outfit|all>`：抠绿 → 归一化 460 体高 → 缩 384 → 拼帧序 → 写 `meta.json`（fps 8、canvas 384、feet (192,374)）。
+  - 12 套全部落地：女仆 16/16/48 @16fps @512，其余 11 套 8/8/24 @8fps @384；动作素材合计 68.6MB。
+  - 雨衣返工：第一版模型把雨帽戴上头，与 idle 不一致导致逐帧闪烁；提示词加"雨帽放下来垂在脑后"后 9 张重做。
+  - 证据：`docs/qa-evidence/outfits-actions-grid.png`（12 套 × 3 动作）、`docs/qa-evidence/outfit-raincoat-wave-strip.png`。
+  - 文档：`README.md` 动作预览节补充轻量版规格；`docs/pet-qa-report.md` 新增"第三轮：其他 11 套装扮也能做整身动作"。
+- 验证：295 passed / 0 failed（`--junit-xml=.build/junit.xml`）；按真实窗口尺寸逐帧渲染核对姿态与比例。
+- 下一步（未做）：11 套的挥手幅度偏小（长发挡臂，169px 下像手在脸旁小幅摆动），要更明显需补到 16 帧并加大手臂行程；`ActionFrames` 缓存仍无 LRU。
 

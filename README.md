@@ -52,6 +52,8 @@ CI（`.github/workflows/tests.yml`）在 Windows + Python 3.12 上依次跑 lint
 
 `assets/sprites/maid/actions/` 下的 `breathe / wave / clap` 是整身逐帧动作：呼吸 48 帧、挥手和鼓掌各 16 帧，都带 `meta.json`（`fps: 16`），播放器按素材 fps 取帧、帧尾做 35% 交叉混合，动作期间渲染提到约 60fps，播完自动回落到 rig。`breathe`（深呼吸，3 秒一圈）挂在小情绪分组，可手动触发。
 
+女仆装之外的 11 套装扮（便服、JK、睡衣、运动服、毛衣、浴衣、旗袍、圣诞装、雨衣、风衣、魔女）也各有一套 `wave / clap / breathe`：挥手和鼓掌 8 帧 `fps: 8`、呼吸 24 帧，画布 384×384（桌面标准档主体仅 169px，384 已 2 倍超采样）。挥手/鼓掌以该装扮的 `idle.png` 为底图、借用女仆装的动作姿态逐帧生成，首尾帧直接复用 `idle` 保证循环接缝干净；呼吸由 `make_breathe.py` 对 `idle` 做亚像素形变。整批素材用 `python tools/build_outfit_actions.py all` 重建（归一化到 460 体高 → 缩到 384 → 拼帧序 → 写 `meta.json`），原图放在 `.build/outfit_raw/<outfit>/`。
+
 ```powershell
 python tools/preview_actions.py --outfit maid
 python tools/preview_actions.py --actions wave,clap,read --out _out/actions

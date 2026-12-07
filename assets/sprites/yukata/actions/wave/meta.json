@@ -1,0 +1,18 @@
+{
+  "action": "wave",
+  "outfit": "yukata",
+  "fps": 8,
+  "loop": false,
+  "frames": 8,
+  "canvas": [
+    384,
+    384
+  ],
+  "feet": [
+    192,
+    374
+  ],
+  "model": "seedream-5.5 姿态迁移",
+  "prompt_version": "1.0",
+  "note": "非女仆装扮的动作帧：姿态参考女仆装关键帧，服装与发型保持本装扮待机图；384 画布省体积。"
+}
