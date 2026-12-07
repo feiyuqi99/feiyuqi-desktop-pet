@@ -79,7 +79,7 @@ NEW_ACTIONS = (
     ActionSpec("thumbs_up", "点个赞", "social", 1.8, "happy", "", "sparkle"),
     ActionSpec("v_sign", "比个耶", "social", 1.8, "wink", "", "sparkle", True),
     ActionSpec("head_pat", "摸摸头", "social", 2.4, "shy", "hands_face", "heart"),
-    ActionSpec("clap", "鼓鼓掌", "social", 2.2, "happy", "clap", "note"),
+    ActionSpec("clap", "鼓鼓掌", "social", 2.0, "happy", "clap", "note"),
     ActionSpec("point", "指一指", "social", 2.0, "expect", "", "arrow", True),
     ActionSpec("sing", "唱首歌", "talent", 3.4, "happy", "sway", "note"),
     ActionSpec(

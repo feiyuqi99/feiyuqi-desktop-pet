@@ -15,7 +15,7 @@
 | # | 门禁 | 修复前 | 修复后 | 证据 |
 |---|---|---|---|---|
 | 1 | 资产存在 ≠ 功能完成；每个状态可达、每个互动有入口 | **不通过**：`breathe` 的 8 帧素材没有对应 `ActionSpec`，`ActionFrames` 只在 `state.action` 非空时生效，运行时永远播不到 | **通过**：新增「深呼吸」动作 `breathe`（小情绪组，3.0s），菜单自动出现入口 | 离屏渲染 `ActionFrames.available("maid","breathe") == True`，见 `docs/qa-evidence/action-states.png` |
-| 2 | 待机 ≥4 帧，眨眼/反馈 ≥5 帧，首版互动 5–6 帧 | **部分**：不是逐帧桌宠，maid 走 7 层 rig + 程序化呼吸 | **部分**（口径不同，见下） | rig `layers=7`；`behavior.py` 呼吸 `1±0.004·sin(2πt/3.6)`；便服逐帧 idle 2 帧 / walk 4 帧；整身动作呼吸 24 帧、挥手/鼓掌各 8 帧，统一按 8fps 播放 |
+| 2 | 待机 ≥4 帧，眨眼/反馈 ≥5 帧，首版互动 5–6 帧 | **部分**：不是逐帧桌宠，maid 走 7 层 rig + 程序化呼吸 | **部分**（口径不同，见下） | rig `layers=7`；`behavior.py` 呼吸 `1±0.004·sin(2πt/3.6)`；便服逐帧 idle 2 帧 / walk 4 帧；整身动作呼吸 48 帧、挥手/鼓掌各 16 帧，统一按 16fps 播放 |
 | 3 | 面板无系统标题栏、无宿主底色框、角色色板、圆角卡片 | 通过 | 通过 | `bubble.py:43` `FramelessWindowHint` + `WA_TranslucentBackground`，`#F0EEE6 / #D97757 / #3D3929`，圆角 12；`review.py:157` 同款 |
 | 4 | 托盘图标必须运行时验证非空 | **部分**：`QSystemTrayIcon(QIcon(str(TRAY_ICON)))`，路径错了就是托盘空白 | **通过**：`isNull()` 时依次回退 `pet.ico` → 自绘圆点，并写 warning 日志 | `app.py` 191–206；`QIcon(tray.png).isNull() == False` |
 | 5 | 默认约 130–170px，提供迷你/小/标准/大四档，最小档不得接近 200px | **不通过**：`DISPLAY_SCALE=0.4` 写死，主体 184px，无档位 | **通过**：迷你 124 / 小 147 / 标准 169 / 大 211，默认标准 | `docs/qa-evidence/pet-sizes.png`（离屏 bbox 实测：124 / 147 / 169 / 211） |
@@ -69,12 +69,24 @@ python .build\render_states.py                     # -> .build/pet-states/state_
 
 四处一起改：
 
-1. **按素材 fps 播放**（`pet/actionframes.py` 重写为 `sample()`）：`loop=true` 的呼吸按 `(elapsed × fps) % n` 循环；一次性动作（挥手/鼓掌）按 `elapsed × fps` 播**整数轮**（至少 1 轮，挥手 2.0s 正好两轮、鼓掌 2.2s 两轮多），跑完停在末帧，不会僵在半举手。
+1. **按素材 fps 播放**（`pet/actionframes.py` 重写为 `sample()`）：`loop=true` 的呼吸按 `(elapsed × fps) % n` 循环；一次性动作（挥手/鼓掌）按 `elapsed × fps` 播**整数轮**（至少 1 轮，16 帧 @16fps 一圈 1 秒，2 秒动作正好两轮），跑完停在末帧，不会僵在半举手。
 2. **帧尾交叉混合**：每帧最后 40% 时间里把下一帧以最多 35% 不透明度叠上来（当前帧保持不透明，避免半透明透底），循环动作末帧回混第 1 帧，8fps 的硬切就变成连续过渡。
 3. **动作期间 60fps**（`pet/app.py`）：`_sync_tick_rate()` 在动作开始把 tick 从 33ms 降到 16ms，播完回落。
-4. **呼吸素材重制为 24 帧 @8fps**（`tools/make_breathe.py --frames 24`）：同一准帧做亚像素形变，一圈 3 秒（约 20 次/分）；原来是 8 帧播 3.6 秒，相当于 1 秒喘一次。
+4. **呼吸素材重制**（`tools/make_breathe.py`）：同一准帧做亚像素形变；现在是 48 帧 @16fps，一圈 3 秒（约 20 次/分），原来是 8 帧播 3.6 秒，相当于 1 秒喘一次。
 
-验证：`tests/test_actionframes.py` 从 2 条扩到 7 条（循环取模、一次性动作整数轮后停末帧、帧尾混合取下一帧、循环末帧回混、缺 meta 回退默认），全量 **295 passed**。窗口中连续采样 40 个呼吸进度点：相邻帧平均差 0.682、最大 1.627、**零静止帧**；`breathe` 61 个采样点覆盖 24 个不同索引，`wave` 每约 125ms 进一帧。修复前后对比见下方 GIF（左：原来 8 帧硬切；右：8fps + 帧尾混合）。
+验证：`tests/test_actionframes.py` 从 2 条扩到 7 条（循环取模、一次性动作整数轮后停末帧、帧尾混合取下一帧、循环末帧回混、缺 meta 回退默认），全量 **295 passed**。窗口中连续采样 40 个呼吸进度点：相邻帧平均差 0.682、最大 1.627、**零静止帧**。
+
+## 第二轮：补画中间帧
+
+播放器改完之后还剩一层台阶：素材本身只有 8 帧，8fps 一圈，每 125ms 才换一张。这轮把素材加厚。
+
+**挥手 / 鼓掌：8 → 16 帧。** 对着相邻两帧（A、B）让模型补画中间姿态，提示词固定成「以 A 为底图做最小修改，只动手臂/手腕，其余逐像素保持」，避免模型把脸、发梢、裙摆重新画一遍。生成的绿底图走老的 `tools/key_action_frames.py` 流程抠像、按 460px 身高归一化、脚底对齐，再与原 8 帧逐帧交错成 16 帧。`meta.json` 改为 `fps: 16`，一圈仍是 1 秒，所以 2 秒的动作刚好播两轮，收尾落在收手帧上。鼓掌时长从 2.2s 收到 2.0s，让两轮正好播完。
+
+**呼吸：24 → 48 帧。** 呼吸不需要重画，`make_breathe.py --frames 48 --fps 16` 重新做形变，63ms 一帧，3 秒一圈。
+
+代价是体积：wave / clap 各 16 张约 3.2MB，breathe 48 张约 9.2MB。桌面尺寸（主体 169px）下看不出画质损失，但帧多了一倍，观感是连续的。
+
+验证：`wave` / `clap` 在 2 秒里采 41 个点，覆盖全部 16 个不同帧索引；`breathe` 覆盖 40 个不同索引（48 帧，采样点比帧少）；全量 295 passed。下面的 GIF 是按 30fps 抓真实窗口得到的播放效果。
 
 ## 还没做的（如实列出）
 
@@ -87,6 +99,8 @@ python .build\render_states.py                     # -> .build/pet-states/state_
 
 ![状态可达](qa-evidence/action-states.png)
 
-![招手：修复前后对比](qa-evidence/action-motion-wave.gif)
+![招手](qa-evidence/action-playback-wave.gif)
 
-![深呼吸：修复前后对比](qa-evidence/action-motion-breathe.gif)
+![鼓掌](qa-evidence/action-playback-clap.gif)
+
+![深呼吸](qa-evidence/action-playback-breathe.gif)

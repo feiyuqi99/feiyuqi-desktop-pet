@@ -1,9 +1,9 @@
 {
   "action": "breathe",
   "outfit": "maid",
-  "fps": 8,
+  "fps": 16,
   "loop": true,
-  "frames": 24,
+  "frames": 48,
   "canvas": [
     512,
     512

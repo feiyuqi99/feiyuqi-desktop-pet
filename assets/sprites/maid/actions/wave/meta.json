@@ -1,9 +1,9 @@
 {
   "action": "wave",
   "outfit": "maid",
-  "fps": 8,
+  "fps": 16,
   "loop": false,
-  "frames": 8,
+  "frames": 16,
   "canvas": [
     512,
     512
@@ -16,6 +16,7 @@
     "../../idle.png",
     "../../happy.png"
   ],
-  "model": "seedream-5.5",
-  "prompt_version": "1.0"
+  "model": "seedream-5.5 + 插帧",
+  "prompt_version": "1.0",
+  "note": "原 8 帧关键姿态由 seedream 生成，中间 8 帧以相邻两帧为参考补画，按 16fps 播放一圈 1 秒。"
 }
