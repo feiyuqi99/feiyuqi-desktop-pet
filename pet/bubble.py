@@ -33,6 +33,7 @@ TAIL = 8.0
 BORDER_WIDTH = 1.5
 
 
+# noinspection DuplicatedCode
 class SpeechBubble(QWidget):
     finished = Signal()
 
@@ -143,7 +144,8 @@ class SpeechBubble(QWidget):
         cursor.mergeCharFormat(fmt)
         self.update()
 
-    def _interval_for(self, char: str) -> int:
+    @staticmethod
+    def _interval_for(char: str) -> int:
         if char in "，、；：":
             return 120
         if char in "。！？…":

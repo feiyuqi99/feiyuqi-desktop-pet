@@ -82,7 +82,8 @@ class DialogueEngine:
         self.recent: deque[str] = deque(maxlen=12)
         self.openers: deque[str] = deque(maxlen=3)
 
-    def context_flags(self, ctx: DialogueContext) -> set[str]:
+    @staticmethod
+    def context_flags(ctx: DialogueContext) -> set[str]:
         moment = datetime.fromtimestamp(ctx.now)
         flags = {
             ctx.time_band,
@@ -101,7 +102,8 @@ class DialogueEngine:
             flags.add("long_absence")
         return flags
 
-    def _eligible(self, line: Line, flags: set[str], event: str) -> bool:
+    @staticmethod
+    def _eligible(line: Line, flags: set[str], event: str) -> bool:
         return line.event == event and all(tag in flags for tag in line.tags)
 
     def pick_line(self, event: str, ctx: DialogueContext) -> Line | None:

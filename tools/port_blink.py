@@ -6,7 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+# noinspection PyPackageRequirements
 import numpy as np
+# noinspection PyPackageRequirements
 from PIL import Image, ImageFilter
 
 from tools.build_rig import CANVAS, polygon_mask, shift_rgba
@@ -30,6 +32,7 @@ def dilate(mask: np.ndarray, radius: int = 1) -> np.ndarray:
     return np.asarray(image) > 0
 
 
+# noinspection DuplicatedCode
 def components(mask: np.ndarray) -> list[np.ndarray]:
     height, width = mask.shape
     seen = np.zeros_like(mask, dtype=bool)

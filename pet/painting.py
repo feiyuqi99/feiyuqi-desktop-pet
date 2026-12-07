@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Sequence
 from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -93,8 +94,16 @@ _STAR_PATH = _shape(
 )
 
 
+# noinspection PyPep8Naming
 class PaintingMixin:
-    def paintEvent(self, event) -> None:
+    # 这些状态由 PetWindow.__init__ 负责赋值；这里给出类型声明，
+    # 避免绘制层与窗口初始化顺序耦合时缺少默认值。
+    _last_paint: float = 0.0
+    _action_frame_name: str = ""
+    _action_frame_t: float = 0.0
+
+    # noinspection DuplicatedCode
+    def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
         painter.fillRect(self.rect(), QColor(0, 0, 0, 0))
@@ -238,7 +247,7 @@ class PaintingMixin:
         hand = self._fx_hand()
         second = self._second_hand_anchor()
         if hand is not None and second is not None:
-            return ((hand[0] + second[0]) / 2.0, (hand[1] + second[1]) / 2.0)
+            return (hand[0] + second[0]) / 2.0, (hand[1] + second[1]) / 2.0
         return hand
 
     def _draw_action_fx(self, painter: QPainter, state: PetState) -> None:
@@ -362,18 +371,33 @@ class PaintingMixin:
             self._star(painter, star_x, star_y + bob)
         elif effect == "sparkle":
             spark_x, spark_y = anchor
-            for index, (offset_x, offset_y, size) in enumerate(
-                ((0, -28, 24.0), (20, -6, 16.0), (-18, -10, 13.0))
-            ):
-                phase = (now * 1.1 + index * 0.4) % 1.0
-                self._sparkle(
-                    painter,
-                    spark_x + offset_x + math.sin(now * 2.6 + index) * 3,
-                    spark_y + offset_y - phase * 8,
-                    size * (1.0 - phase * 0.15),
-                    int(240 * (1.0 - phase * 0.4)),
-                )
+            self._sparkle_burst(
+                painter,
+                spark_x,
+                spark_y,
+                now,
+                ((0, -28, 24.0), (20, -6, 16.0), (-18, -10, 13.0)),
+            )
         painter.restore()
+
+    @staticmethod
+    def _sparkle_burst(
+        painter: QPainter,
+        x: float,
+        y: float,
+        now: float,
+        offsets: Sequence[tuple[float, float, float]],
+    ) -> None:
+        for index, (offset_x, offset_y, size) in enumerate(offsets):
+            phase = (now * 1.1 + index * 0.4) % 1.0
+            # noinspection PyProtectedMember
+            PaintingMixin._sparkle(
+                painter,
+                x + offset_x + math.sin(now * 2.6 + index) * 3,
+                y + offset_y - phase * 8,
+                size * (1.0 - phase * 0.15),
+                int(240 * (1.0 - phase * 0.4)),
+            )
 
     @staticmethod
     def _star(painter: QPainter, x: float, y: float) -> None:
@@ -384,7 +408,8 @@ class PaintingMixin:
         painter.drawPath(_STAR_PATH)
         painter.restore()
 
-    def _symbol_question(self, painter: QPainter, x: float, y: float) -> None:
+    @staticmethod
+    def _symbol_question(painter: QPainter, x: float, y: float) -> None:
         """矢量问号：不依赖系统字体，也不会在不同机器上变成方块。"""
         painter.save()
         painter.translate(x, y)
@@ -404,7 +429,8 @@ class PaintingMixin:
         painter.drawEllipse(QRectF(-4, 24, 8, 8))
         painter.restore()
 
-    def _symbol_exclaim(self, painter: QPainter, x: float, y: float) -> None:
+    @staticmethod
+    def _symbol_exclaim(painter: QPainter, x: float, y: float) -> None:
         painter.save()
         painter.translate(x, y)
         for color, width in ((QColor(255, 248, 238, 245), 11), (QColor(226, 108, 78, 250), 6)):
@@ -426,7 +452,7 @@ class PaintingMixin:
     def _hand_anchor(self) -> tuple[float, float]:
         if self._rig is not None:
             return self._rig.hand_point(self.state, time.monotonic())
-        return (150.0, 200.0)
+        return 150.0, 200.0
 
     def _raised_hand(self) -> tuple[float, float] | None:
         if self._rig is None:
@@ -726,17 +752,13 @@ class PaintingMixin:
             hand = self._raised_hand()
             if hand is not None:
                 hand_x, hand_y = hand
-                for index, (offset_x, offset_y, size) in enumerate(
-                    ((-26, -20, 20.0), (-37, 5, 13.0), (-6, -38, 11.0))
-                ):
-                    phase = (now * 1.1 + index * 0.4) % 1.0
-                    self._sparkle(
-                        painter,
-                        hand_x + offset_x + math.sin(now * 2.6 + index) * 3,
-                        hand_y + offset_y - phase * 8,
-                        size * (1.0 - phase * 0.15),
-                        int(240 * (1.0 - phase * 0.4)),
-                    )
+                self._sparkle_burst(
+                    painter,
+                    hand_x,
+                    hand_y,
+                    now,
+                    ((-26, -20, 20.0), (-37, 5, 13.0), (-6, -38, 11.0)),
+                )
             else:
                 for index in range(3):
                     phase = (now * 0.9 + index * 0.33) % 1.0
@@ -862,7 +884,8 @@ class PaintingMixin:
             painter.drawEllipse(QRectF(196, 212, 30, 15))
             painter.drawEllipse(QRectF(292, 212, 30, 15))
 
-    def _heart(self, painter: QPainter, x: float, y: float, size: float, alpha: int) -> None:
+    @staticmethod
+    def _heart(painter: QPainter, x: float, y: float, size: float, alpha: int) -> None:
         painter.save()
         painter.translate(x, y)
         painter.scale(size / 12.0, size / 12.0)
@@ -871,8 +894,8 @@ class PaintingMixin:
         painter.drawPath(_HEART_PATH)
         painter.restore()
 
+    @staticmethod
     def _sparkle(
-        self,
         painter: QPainter,
         x: float,
         y: float,
@@ -888,7 +911,8 @@ class PaintingMixin:
         painter.drawPath(_SPARKLE_PATH)
         painter.restore()
 
-    def _drop(self, painter: QPainter, x: float, y: float, size: float, color: QColor) -> None:
+    @staticmethod
+    def _drop(painter: QPainter, x: float, y: float, size: float, color: QColor) -> None:
         painter.save()
         painter.translate(x, y)
         painter.scale(size / 10.0, size / 10.0)
@@ -897,8 +921,8 @@ class PaintingMixin:
         painter.drawPath(_DROP_PATH)
         painter.restore()
 
+    @staticmethod
     def _spiral(
-        self,
         painter: QPainter,
         x: float,
         y: float,

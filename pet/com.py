@@ -17,12 +17,30 @@ class GUID(ctypes.Structure):
 
 
 def guid(text: str) -> GUID:
-    ole32 = ctypes.WinDLL("ole32")
-    ole32.CLSIDFromString.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(GUID)]
-    ole32.CLSIDFromString.restype = HRESULT
+    lib = ctypes.WinDLL("ole32")
+    lib.CLSIDFromString.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(GUID)]
+    lib.CLSIDFromString.restype = HRESULT
     result = GUID()
-    ole32.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(result))
+    lib.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(result))
     return result
+
+
+def ole32() -> ctypes.WinDLL:
+    """加载并配置音频表 / UI Automation 共用的 ole32 入口。"""
+    lib = ctypes.WinDLL("ole32")
+    lib.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    lib.CoInitializeEx.restype = HRESULT
+    lib.CoUninitialize.argtypes = []
+    lib.CoCreateInstance.argtypes = [
+        ctypes.POINTER(GUID),
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(GUID),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    lib.CoCreateInstance.restype = HRESULT
+    lib.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+    return lib
 
 
 def vcall(ptr, index, restype, argtypes, *args):

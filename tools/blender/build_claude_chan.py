@@ -4,10 +4,11 @@ Run in Blender 5.x:
   exec(compile(open(r'D:/桌宠/tools/blender/build_claude_chan.py', encoding='utf-8').read(), __file__, 'exec'))
 All geometry is generated from an empty scene. No external model assets are used.
 """
+# noinspection PyPackageRequirements
 import bpy
-import math
 import os
 import random
+# noinspection PyPackageRequirements
 from mathutils import Vector
 from math import sin, cos, pi, sqrt
 

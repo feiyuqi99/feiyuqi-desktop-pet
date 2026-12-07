@@ -6,53 +6,54 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from ..memory import DayStats
 
-FRESH: tuple[str, ...] = (
+FRESH: Sequence[str] = (
     "今天才刚碰上，我先记住你。",
     "还没怎么待在一起。",
     "刚坐下，不急。",
 )
 
-LATE: tuple[str, ...] = (
+LATE: Sequence[str] = (
     "又这个点了。",
     "夜里还开着电脑。",
     "这个点，该睡了。",
 )
 
-PATS: tuple[str, ...] = (
+PATS: Sequence[str] = (
     "头被摸了好几次。",
     "头发都快被摸乱了。",
     "摸头……也行吧。",
 )
 
-FOCUS: tuple[str, ...] = (
+FOCUS: Sequence[str] = (
     "今天专注了好几轮。",
     "你认真的时候，我就在旁边。",
     "今天挺坐得住的。",
 )
 
-LONG: tuple[str, ...] = (
+LONG: Sequence[str] = (
     "今天你坐了挺久。",
     "陪你待了一整天。",
     "起来走两步吧。",
 )
 
-SHORT: tuple[str, ...] = (
+SHORT: Sequence[str] = (
     "就待了一小会儿。",
     "今天来得不多。",
     "匆匆一面。",
 )
 
-DEFAULT: tuple[str, ...] = (
+DEFAULT: Sequence[str] = (
     "今天也在。",
     "嗯，今天也一起。",
     "这样待着挺好。",
 )
 
-CLOSERS: dict[str, tuple[str, ...]] = {
+CLOSERS: dict[str, Sequence[str]] = {
     "fresh": ("明天再来吧。", "我在这儿等着。"),
     "late_focus": ("专注归专注，别熬太晚。", "忙完就早点睡。"),
     "pats": ("手是暖的。", "我记着呢。"),
@@ -77,7 +78,7 @@ def _seed(stats: DayStats, now: float) -> int:
     return day + stats.pats * 7 + stats.chats * 13 + stats.focus * 17 + int(stats.seconds // 60)
 
 
-def _pick(pool: tuple[str, ...], seed: int) -> str:
+def _pick(pool: Sequence[str], seed: int) -> str:
     return pool[seed % len(pool)] if pool else ""
 
 

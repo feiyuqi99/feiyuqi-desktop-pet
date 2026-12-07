@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -15,6 +16,19 @@ DAY_KEEP = 30
 
 def _date_key(now: float) -> str:
     return datetime.fromtimestamp(now).date().isoformat()
+
+
+def streak_count(days: Iterable[str], now: float) -> int:
+    """从今天（今天没有记录就从昨天）往回数连续出现的日期。"""
+    known = set(days)
+    cursor = datetime.fromtimestamp(now).date()
+    if cursor.isoformat() not in known:
+        cursor -= timedelta(days=1)
+    count = 0
+    while cursor.isoformat() in known:
+        count += 1
+        cursor -= timedelta(days=1)
+    return count
 
 
 @dataclass
@@ -177,15 +191,7 @@ class Memory:
         self.last_activity = activity
 
     def late_night_streak(self, now: float) -> int:
-        days = set(self.late_night_days)
-        cursor = datetime.fromtimestamp(now).date()
-        if cursor.isoformat() not in days:
-            cursor -= timedelta(days=1)
-        streak = 0
-        while cursor.isoformat() in days:
-            streak += 1
-            cursor -= timedelta(days=1)
-        return streak
+        return streak_count(self.late_night_days, now)
 
     def most_active_hour(self) -> int | None:
         if not self.active_hours:

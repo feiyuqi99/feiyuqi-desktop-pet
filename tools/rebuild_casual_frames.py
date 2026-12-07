@@ -18,7 +18,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+# noinspection PyPackageRequirements
 import numpy as np
+# noinspection PyPackageRequirements
 from PIL import Image
 
 SRC = Path("assets/sprites/casual/anim/source")
@@ -35,6 +37,7 @@ IDLE_MS = (1600, 450)
 WALK_MS = 150
 
 
+# noinspection PyShadowingNames
 def key_green(im: Image.Image) -> Image.Image:
     a = np.asarray(im.convert("RGB")).astype(np.float32)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
@@ -46,6 +49,7 @@ def key_green(im: Image.Image) -> Image.Image:
     return Image.fromarray(np.dstack([fg, alpha]).astype(np.uint8), "RGBA")
 
 
+# noinspection PyShadowingNames
 def resize_rgba(im: Image.Image, size: tuple[int, int]) -> Image.Image:
     """预乘 alpha 后再缩放，避免透明像素的 RGB 被插值到边缘形成彩边。
 
@@ -72,6 +76,7 @@ def resize_rgba(im: Image.Image, size: tuple[int, int]) -> Image.Image:
     )
 
 
+# noinspection PyShadowingNames
 def bands(im: Image.Image) -> list[tuple[int, int]]:
     cols = (np.asarray(im)[..., 3] > 8).any(axis=0)
     out, start = [], None
@@ -87,6 +92,7 @@ def bands(im: Image.Image) -> list[tuple[int, int]]:
     return out
 
 
+# noinspection PyShadowingNames
 def tight(im: Image.Image, thr: int = 40) -> tuple[int, int, int, int]:
     a = np.asarray(im)[..., 3] > thr
     ys = np.where(a.any(axis=1))[0]
@@ -94,6 +100,7 @@ def tight(im: Image.Image, thr: int = 40) -> tuple[int, int, int, int]:
     return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
 
 
+# noinspection PyShadowingNames
 def split(path: Path, green: bool) -> list[Image.Image]:
     im = Image.open(path).convert("RGBA")
     if green:
@@ -102,6 +109,7 @@ def split(path: Path, green: bool) -> list[Image.Image]:
             for x0, x1 in bands(im)]
 
 
+# noinspection PyShadowingNames
 def place(art: Image.Image, factor: float = 1.0) -> tuple[Image.Image, dict]:
     """Feet on GROUND, body centred, at SCALE * factor for the whole frame."""
     w = max(1, round(art.width * SCALE * factor))
@@ -125,6 +133,7 @@ jobs = [
 cache: dict[tuple[str, bool], list[Image.Image]] = {}
 frames: dict[str, list[Image.Image]] = {"idle": [], "walk": []}
 meta: dict[str, dict] = {"idle": {}, "walk": {}}
+# noinspection PyShadowingNames
 for prefix, index, name, green, bi in jobs:
     key = (name, green)
     if key not in cache:

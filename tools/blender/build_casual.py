@@ -1,9 +1,12 @@
 # Run in Blender 5.2: build the casual model first, then run rig_casual.py in the same session.
+# noinspection PyPackageRequirements
 import bpy
+# noinspection PyPackageRequirements
 import bmesh
 import math
 import os
 import tempfile
+# noinspection PyPackageRequirements
 from mathutils import Vector, Matrix
 
 OUT_DIR = os.path.join(tempfile.gettempdir(), "xiaoju_casual_wip")
@@ -452,7 +455,6 @@ def main():
     hair_dark = mat("Hair_Dark", "#DF7E32", rough=0.76, spec=0.08)
     eye_dark = mat("Eye_Dark", "#542D20", rough=0.42, spec=0.24)
     iris = iris_material()
-    iris_light = mat("Iris_Light", "#FFC15A", rough=0.35, spec=0.35)
     white = mat("Eye_White", "#FFF8EE", rough=0.3, spec=0.4)
     hoodie = mat("Hoodie", "#F5EBDD", rough=0.78, spec=0.12)
     hoodie_shadow = mat("Hoodie_Shadow", "#DCCDB6", rough=0.8, spec=0.1)

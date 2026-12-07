@@ -1,13 +1,14 @@
 # 当前上下文状态
 
-- 目标：性能优化、代码结构重构、CI 优化、全仓库静态检查清理。
+- 目标：清理全仓库报错、警告与拼写问题。
 - 已完成：
-  - 绘制层从 `pet/window.py` 拆到 `pet/painting.py`（PaintingMixin），窗口只留事件/拖拽
-  - 菜单构建/同步从 `pet/app.py` 拆到 `pet/menu.py`
-  - 绘制热路径：缓存 QFont/心形/闪光/水滴/螺旋 QPainterPath，每帧只取一次 monotonic
-  - rig 锚点/身体 pivot 在加载时缓存；`ActionPose()` 空姿态复用；帧动画总时长预计算；tick 内可见性只查一次
-  - CI：pip 缓存、concurrency 取消旧运行、timeout、新增 ruff lint 步骤
-  - 静态检查：修掉未使用导入/变量、E402、lines 包 `__all__`；`tools/blender` 因一次性压缩写法排除
-  - 开发依赖加 `ruff==0.17.6`，`.gitignore` 加 `.ruff_cache/`，README 更新目录与验证命令
-- 验证：`python -m pytest` → 272 passed；`python -m ruff check .` → All checks passed；off-screen 渲染基准约 0.18 ms（逐帧）/ 0.9–1.7 ms（rig）
+  - Pyrefly/PyCharm 的 `tuple[X, ...]` 误报：相关注解改用 `Sequence[...]`（outfits/actionclip/rig/lines.review/build_rig/clean_raw）
+  - 新增 `pyrefly.toml`（basic preset，排除 tools/blender），类型检查 0 错误
+  - 修复未使用变量/参数、未使用 import、COM 重复初始化、streak 计算重复、星形/闪光绘制重复
+  - 静态方法化纯绘制/查询 helper；公开 `support.iter_windows`、`support.is_cloaked`、`autostart.pythonw`
+  - 测试重复的 render/diff 工具移到 `tests/helpers.py`；飞行落地重复流程提取 helper
+  - 删除 Blender 脚本中未使用的 `math`/`iris_light`；给仅 Blender 可解析的 import 加 noinspection
+  - 全仓库 PyCharm 检查（除 tools/blender 的脚本风格弱警告外）已无报错/警告；codespell 无拼写问题
+  - dev 依赖加 codespell/pyrefly，README 与 CI 增加对应检查步骤
+- 验证：ruff → All checks passed；pyrefly → 0 errors；codespell → 0；pytest → 272 passed；compileall 通过
 - 下一步：提交并 push。

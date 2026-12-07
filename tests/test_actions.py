@@ -14,6 +14,7 @@ from pet.animation import SpriteLibrary
 from pet.behavior import Behavior, BehaviorContext, PetState
 from pet.rig import RigMotion
 from pet.window import PetWindow
+from tests.helpers import diff_count, render
 
 _APP = QApplication.instance() or QApplication([])
 DAY = datetime(2026, 1, 5, 10, 0).timestamp()
@@ -34,22 +35,6 @@ def ctx(now: float, **kwargs) -> BehaviorContext:
     )
     base.update(kwargs)
     return BehaviorContext(**base)
-
-
-def render(window: PetWindow) -> QImage:
-    image = QImage(window.width(), window.height(), QImage.Format_ARGB32)
-    image.fill(0)
-    window.render(image)
-    return image
-
-
-def diff_count(first: QImage, second: QImage) -> int:
-    return sum(
-        1
-        for y in range(first.height())
-        for x in range(first.width())
-        if first.pixel(x, y) != second.pixel(x, y)
-    )
 
 
 def test_action_sets_prop_and_returns_to_idle():
@@ -151,6 +136,7 @@ def _freeze(monkeypatch) -> None:
     monkeypatch.setattr(painting_module, "time", _FrozenTime)
 
 
+# noinspection PyProtectedMember
 def _posed_window(window: PetWindow, action: str, prop: str) -> None:
     """把动作推进到中段（1.5 s），rig 的运动从零开始，保证可重复。"""
     from pet.rig import RigMotion

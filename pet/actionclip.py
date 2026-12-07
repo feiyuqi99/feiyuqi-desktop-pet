@@ -1,6 +1,7 @@
 """动作关键帧：把每个动作拆成可插值的姿态关键帧。"""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, fields
 
 
@@ -43,7 +44,7 @@ def _smoothstep(value: float) -> float:
 
 @dataclass(frozen=True)
 class Clip:
-    frames: tuple[tuple[float, ActionPose], ...]
+    frames: Sequence[tuple[float, ActionPose]]
 
     def sample(self, progress: float) -> ActionPose:
         if not self.frames:
@@ -60,10 +61,12 @@ class Clip:
         return self.frames[-1][1]
 
 
+# noinspection PyPep8Naming
 def K(progress: float, **values: float) -> tuple[float, ActionPose]:
     return progress, ActionPose(**values)
 
 
+# noinspection PyPep8Naming
 def C(*frames: tuple[float, ActionPose]) -> Clip:
     return Clip(tuple(frames))
 

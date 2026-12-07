@@ -30,6 +30,7 @@ from .win_effects import apply_clean_window
 ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "icons" / "pet.ico"
 
 
+# noinspection PyPep8Naming
 class PetWindow(PaintingMixin, QWidget):
     clicked = Signal(str)
     double_clicked = Signal()

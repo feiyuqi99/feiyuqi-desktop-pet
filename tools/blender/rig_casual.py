@@ -1,7 +1,9 @@
 # Run in Blender 5.2 after build_casual.py in the same session: rig, animate, render previews, export GLB.
+# noinspection PyPackageRequirements
 import bpy
 import math
 import os
+# noinspection PyPackageRequirements
 from mathutils import Matrix, Vector
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

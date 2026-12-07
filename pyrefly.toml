@@ -1,0 +1,11 @@
+# Pyrefly 类型检查配置（PyCharm 也读取它）。
+# Blender 脚本依赖 Blender 内置的 bpy/bmesh/mathutils，普通 Python 环境无法解析。
+preset = "basic"
+project-includes = [
+    "**/*.py*",
+    "**/*.ipynb",
+]
+project-excludes = [
+    ".venv/**",
+    "tools/blender/**",
+]

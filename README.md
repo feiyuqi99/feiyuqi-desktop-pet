@@ -18,12 +18,14 @@ python main.py
 ```powershell
 pip install -r requirements-dev.txt
 python -m ruff check .
+python -m pyrefly check
+codespell
 python -m pytest
 ```
 
-开发依赖（pytest / Pillow / numpy / ruff）只用于测试、静态检查和 `tools/` 下的素材构建；运行桌宠本身只需要 PySide6。
+开发依赖（pytest / Pillow / numpy / ruff / codespell / pyrefly）只用于测试、静态检查和 `tools/` 下的素材构建；运行桌宠本身只需要 PySide6。
 
-CI（`.github/workflows/tests.yml`）在 Windows + Python 3.12 上依次跑 lint、`compileall` 和 pytest。
+CI（`.github/workflows/tests.yml`）在 Windows + Python 3.12 上依次跑 lint、`compileall` 和 pytest。`pyrefly.toml` 把依赖 Blender 内置模块的 `tools/blender` 排除在常规类型检查之外。
 
 ## 数据位置
 

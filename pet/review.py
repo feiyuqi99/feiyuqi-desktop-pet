@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QWidget
 from .bubble import BG, BORDER, FONT_FAMILY, TEXT
 from .lines.review import closing as closing_line
 from .lines.review import is_fresh, opening as opening_line
-from .memory import Memory
+from .memory import Memory, streak_count
 from .persona import postprocess
 from .win_effects import apply_clean_window
 
@@ -62,15 +62,7 @@ def minutes_cell(seconds: float) -> str:
 
 
 def streak_days(memory: Memory, now: float) -> int:
-    days = set(memory.days_seen)
-    cursor = datetime.fromtimestamp(now).date()
-    if cursor.isoformat() not in days:
-        cursor -= timedelta(days=1)
-    count = 0
-    while cursor.isoformat() in days:
-        count += 1
-        cursor -= timedelta(days=1)
-    return count
+    return streak_count(memory.days_seen, now)
 
 
 @dataclass(frozen=True)
@@ -154,6 +146,7 @@ def summarize(memory: Memory, now: float) -> ReviewData:
     )
 
 
+# noinspection PyPep8Naming,DuplicatedCode
 class ReviewCard(QWidget):
     """贴着宠物的小结卡：不抢焦点，点一下自己关掉。"""
 
@@ -301,8 +294,8 @@ class ReviewCard(QWidget):
             color = BORDER if index == last else MUTED
             self._text(painter, label, x, 194, slot, 8, color, Qt.AlignHCenter)
 
+    @staticmethod
     def _text(
-        self,
         painter: QPainter,
         text: str,
         x: float,

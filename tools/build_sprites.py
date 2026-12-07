@@ -3,7 +3,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+# noinspection PyPackageRequirements
 import numpy as np
+# noinspection PyPackageRequirements
 from PIL import Image, ImageDraw, ImageFilter
 
 BASE = Path(__file__).resolve().parent.parent

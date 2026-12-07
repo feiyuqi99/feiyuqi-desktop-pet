@@ -18,7 +18,9 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+# noinspection PyPackageRequirements
 import numpy as np  # noqa: E402
+# noinspection PyPackageRequirements
 from PIL import Image  # noqa: E402
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QImage, QPainter  # noqa: E402
@@ -168,6 +170,7 @@ def main() -> None:
 
     # 脖子：头往上/歪的时候下巴和衣领之间会裂开，垫一段皮肤色颈柱兜底。
     # （不参与上面的"被让出来"统计——那会把下巴像素复制成残影）
+    # noinspection PyPackageRequirements
     from PIL import ImageDraw  # noqa: PLC0415
 
     neck = Image.fromarray(patch, mode="RGBA")

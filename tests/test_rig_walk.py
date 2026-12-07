@@ -17,6 +17,7 @@ from pet.window import PetWindow
 _APP = QApplication.instance() or QApplication([])
 
 
+# noinspection PyProtectedMember
 def make_rig():
     sprites = SpriteLibrary()
     sprites.preload()

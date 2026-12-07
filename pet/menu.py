@@ -87,6 +87,7 @@ def build_context_menu(app: PetApp) -> QMenu:
     return menu
 
 
+# noinspection PyProtectedMember
 def populate_menu(app: PetApp, menu: QMenu, full: bool) -> None:
     action = menu.addAction("摸摸头")
     action.triggered.connect(lambda: app._on_clicked("head"))
@@ -161,6 +162,7 @@ def populate_menu(app: PetApp, menu: QMenu, full: bool) -> None:
     action.triggered.connect(app._exit)
 
 
+# noinspection PyProtectedMember
 def add_settings_menu(app: PetApp, menu: QMenu) -> None:
     action = menu.addAction("允许甩抛")
     action.setCheckable(True)
@@ -186,7 +188,9 @@ def add_settings_menu(app: PetApp, menu: QMenu) -> None:
         item.setCheckable(True)
         item.setChecked(getattr(app.config.settings, f"care_{key}"))
         item.setData(f"care_{key}")
-        item.triggered.connect(lambda checked=False, key=key: app._set_care(key, checked))
+        item.triggered.connect(
+            lambda checked=False, care_key=key: app._set_care(care_key, checked)
+        )
 
     menu.addSeparator()
 
@@ -231,10 +235,11 @@ def add_settings_menu(app: PetApp, menu: QMenu) -> None:
         item.setData(f"chattiness:{value}")
         chat_group.addAction(item)
         item.triggered.connect(
-            lambda checked=False, value=value: app._set_chattiness(value)
+            lambda checked=False, chat_value=value: app._set_chattiness(chat_value)
         )
 
 
+# noinspection PyProtectedMember
 def sync_menu(app: PetApp, menu: QMenu | None = None) -> None:
     menu = menu or app._tray_menu
     for action in iter_actions(menu):

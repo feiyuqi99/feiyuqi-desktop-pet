@@ -1,6 +1,7 @@
 """装扮清单与素材可用性检查。"""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,7 +14,7 @@ class Outfit:
     label: str
 
 
-ALL_OUTFITS: tuple[Outfit, ...] = (
+ALL_OUTFITS: Sequence[Outfit] = (
     Outfit("maid", "女仆装"),
     Outfit("casual", "便服"),
     Outfit("jk", "JK 水手服"),
@@ -39,9 +40,9 @@ def has_assets(outfit: str, root: Path = SPRITE_DIR) -> bool:
     return (root / outfit / "idle.png").is_file()
 
 
-def available_outfits(root: Path = SPRITE_DIR) -> tuple[Outfit, ...]:
+def available_outfits(root: Path = SPRITE_DIR) -> Sequence[Outfit]:
     return tuple(outfit for outfit in ALL_OUTFITS if has_assets(outfit.id, root))
 
 
-def available_ids(root: Path = SPRITE_DIR) -> tuple[str, ...]:
+def available_ids(root: Path = SPRITE_DIR) -> Sequence[str]:
     return tuple(outfit.id for outfit in available_outfits(root))

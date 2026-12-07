@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 
+# noinspection PyPackageRequirements
 import pytest
 
 from pet.config import StorageUnavailable

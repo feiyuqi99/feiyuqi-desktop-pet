@@ -258,7 +258,8 @@ class PetApp(QObject):
         center = self.window.frameGeometry().center()
         return self._screen_geometry_at(center.x(), center.y())
 
-    def _screen_geometry_at(self, x: float, y: float):
+    @staticmethod
+    def _screen_geometry_at(x: float, y: float):
         screen = QGuiApplication.screenAt(QPoint(int(x), int(y)))
         if screen is None:
             screen = QGuiApplication.primaryScreen()
@@ -596,7 +597,8 @@ class PetApp(QObject):
     def _is_quiet(self) -> bool:
         return self._pstate.quiet or time.time() < self.config.quiet_until
 
-    def _beep(self) -> None:
+    @staticmethod
+    def _beep() -> None:
         try:
             import winsound
 

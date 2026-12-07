@@ -78,8 +78,8 @@ def test_scale_rect_converts_native_pixels_to_qt_logical_pixels():
 
 
 def test_window_stack_applies_scale(monkeypatch):
-    monkeypatch.setattr(support, "_windows", lambda exclude: [(1, (10, 10, 20, 20))])
-    monkeypatch.setattr(support, "_cloaked", lambda hwnd: False)
+    monkeypatch.setattr(support, "iter_windows", lambda exclude: [(1, (10, 10, 20, 20))])
+    monkeypatch.setattr(support, "is_cloaked", lambda hwnd: False)
     monkeypatch.setattr(support, "_visual_rect", lambda hwnd: (150, 150, 450, 375))
     assert support._window_stack(frozenset(), 1.5) == [(1, (100, 100, 300, 250))]
 

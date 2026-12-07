@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 
 from . import support
-from .com import GUID as _GUID, HRESULT, guid as _guid, release as _release, vcall as _vcall
+from .com import HRESULT, guid as _guid, ole32, release as _release, vcall as _vcall
 
 log = logging.getLogger(__name__)
 
@@ -36,20 +36,9 @@ class _VARIANT(ctypes.Structure):
     ]
 
 
-_ole32 = ctypes.WinDLL("ole32")
+_ole32 = ole32()
 _oleaut32 = ctypes.WinDLL("oleaut32")
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
-_ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
-_ole32.CoInitializeEx.restype = HRESULT
-_ole32.CoUninitialize.argtypes = []
-_ole32.CoCreateInstance.argtypes = [
-    ctypes.POINTER(_GUID),
-    ctypes.c_void_p,
-    wintypes.DWORD,
-    ctypes.POINTER(_GUID),
-    ctypes.POINTER(ctypes.c_void_p),
-]
-_ole32.CoCreateInstance.restype = HRESULT
 _oleaut32.VariantClear.argtypes = [ctypes.POINTER(_VARIANT)]
 _oleaut32.VariantClear.restype = HRESULT
 _oleaut32.SafeArrayGetUBound.argtypes = [
@@ -184,10 +173,10 @@ class _UiaClient:
         own_pid = os.getpid()
         seen: set[tuple[int, int, int, int]] = set()
         found: list[InputRect] = []
-        for hwnd, raw in support._windows(excludes):
+        for hwnd, raw in support.iter_windows(excludes):
             if hosts is not None and hwnd not in hosts:
                 continue
-            if _window_pid(hwnd) == own_pid or support._cloaked(hwnd):
+            if _window_pid(hwnd) == own_pid or support.is_cloaked(hwnd):
                 continue
             left, top, right, bottom = raw
             if right <= vx or left >= vx + vw or bottom <= vy or top >= vy + vh:
@@ -257,8 +246,9 @@ class _UiaClient:
         finally:
             _release(scope)
 
+    @staticmethod
     def _valid_rect(
-        self, element, vx: int, vy: int, vw: int, vh: int
+        element, vx: int, vy: int, vw: int, vh: int
     ) -> list[tuple[int, int, int, int]]:
         rect = _element_rect(element)
         if rect is None or _element_offscreen(element):

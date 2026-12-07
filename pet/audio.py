@@ -9,7 +9,7 @@ from collections import deque
 from ctypes import wintypes
 from dataclasses import dataclass
 
-from .com import GUID as _GUID, HRESULT, guid as _guid, release as _release, vcall as _vcall
+from .com import GUID as _GUID, HRESULT, guid as _guid, ole32, release as _release, vcall as _vcall
 
 log = logging.getLogger(__name__)
 
@@ -19,19 +19,7 @@ _IID_AUDIO_METER = "{C02216F6-8C67-4B5B-9D00-D008E73E0064}"
 _IID_ENDPOINT_VOLUME = "{5CDF2C82-841E-4546-9722-0CF74078229A}"
 _COINIT_MULTITHREADED = 0
 
-_ole32 = ctypes.WinDLL("ole32")
-_ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
-_ole32.CoInitializeEx.restype = HRESULT
-_ole32.CoUninitialize.argtypes = []
-_ole32.CoCreateInstance.argtypes = [
-    ctypes.POINTER(_GUID),
-    ctypes.c_void_p,
-    wintypes.DWORD,
-    ctypes.POINTER(_GUID),
-    ctypes.POINTER(ctypes.c_void_p),
-]
-_ole32.CoCreateInstance.restype = HRESULT
-_ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+_ole32 = ole32()
 
 
 @dataclass(frozen=True)

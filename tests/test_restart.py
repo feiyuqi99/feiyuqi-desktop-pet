@@ -36,14 +36,14 @@ def test_spawn_uses_pythonw_main_and_wait_pid(monkeypatch, tmp_path):
     captured = {}
 
     class FakePopen:
-        def __init__(self, args, **kwargs):
-            captured["args"] = args
+        def __init__(self, argv, **kwargs):
+            captured["args"] = argv
             captured["kwargs"] = kwargs
 
     monkeypatch.setattr(restart.subprocess, "Popen", FakePopen)
     monkeypatch.setattr(restart.autostart, "MAIN", tmp_path / "main.py")
     monkeypatch.setattr(
-        restart.autostart, "_pythonw", lambda: tmp_path / "pythonw.exe"
+        restart.autostart, "pythonw", lambda: tmp_path / "pythonw.exe"
     )
     assert restart.spawn(4242) is True
     args = captured["args"]
@@ -54,23 +54,28 @@ def test_spawn_uses_pythonw_main_and_wait_pid(monkeypatch, tmp_path):
 
 
 def test_spawn_returns_false_on_oserror(monkeypatch):
-    def boom(*a, **k):
+    def boom(*_args, **_kwargs):
         raise OSError("nope")
 
     monkeypatch.setattr(restart.subprocess, "Popen", boom)
     assert restart.spawn(1) is False
 
 
-def test_restart_saves_spawns_and_quits(monkeypatch):
+def _restart_app(events):
     from pet.app import PetApp
 
     app = PetApp.__new__(PetApp)
-    events = []
     app._save_state_sync = lambda: events.append("save")
     app.bubble = type("B", (), {"hide": lambda self: events.append("bubble")})()
     app.window = type("W", (), {"hide": lambda self: events.append("window")})()
     app.tray = type("T", (), {"hide": lambda self: events.append("tray")})()
     app.qt_app = type("Q", (), {"quit": lambda self: events.append("quit")})()
+    return app
+
+
+def test_restart_saves_spawns_and_quits(monkeypatch):
+    events = []
+    app = _restart_app(events)
     monkeypatch.setattr(restart, "spawn", lambda pid: events.append(("spawn", pid)) or True)
     app._restart()
     assert events[0] == "save"
@@ -79,15 +84,8 @@ def test_restart_saves_spawns_and_quits(monkeypatch):
 
 
 def test_restart_keeps_running_if_spawn_fails(monkeypatch):
-    from pet.app import PetApp
-
-    app = PetApp.__new__(PetApp)
     events = []
-    app._save_state_sync = lambda: events.append("save")
-    app.bubble = type("B", (), {"hide": lambda self: events.append("bubble")})()
-    app.window = type("W", (), {"hide": lambda self: events.append("window")})()
-    app.tray = type("T", (), {"hide": lambda self: events.append("tray")})()
-    app.qt_app = type("Q", (), {"quit": lambda self: events.append("quit")})()
+    app = _restart_app(events)
     monkeypatch.setattr(restart, "spawn", lambda pid: False)
     app._restart()
     assert "quit" not in events

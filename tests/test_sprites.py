@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+# noinspection PyPackageRequirements
 import numpy as np
+# noinspection PyPackageRequirements
 from PIL import Image
 
 from tools.build_sprites import alpha_bbox, feet_center_x, key_green

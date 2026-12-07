@@ -27,6 +27,10 @@ jobs:
           python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Lint
         run: python -m ruff check .
+      - name: Type check
+        run: python -m pyrefly check
+      - name: Spell check
+        run: codespell
       - name: Compile
         run: python -m compileall -q pet tools tests
       - name: Test

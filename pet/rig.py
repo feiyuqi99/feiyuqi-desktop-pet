@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -50,7 +51,7 @@ class RigSpec:
     outfit: str
     canvas: int
     feet: tuple[float, float]
-    draw_order: tuple[str, ...]
+    draw_order: Sequence[str]
     layers: dict[str, RigLayer]
     hand: tuple[float, float] = (150.0, 200.0)
 
@@ -450,10 +451,10 @@ class Rig:
         layer = self.spec.layers.get("arm_up")
         clip = self.motion.clip
         if layer is None:
-            return (self.hand[0] + clip.hand_dx, self.hand[1] + clip.hand_dy)
+            return self.hand[0] + clip.hand_dx, self.hand[1] + clip.hand_dy
         arm = max(0.0, min(1.0, self.motion.arm.value))
         if arm <= 0.01:
-            return (self.hand[0] + clip.hand_dx, self.hand[1] + clip.hand_dy)
+            return self.hand[0] + clip.hand_dx, self.hand[1] + clip.hand_dy
         pose = self.pose(layer, state)
         raise_t = 1.0 - arm
         # 与 _draw_layer 里 arm_up 的变换保持一致：pose 的旋转/位移是共用的，
@@ -481,7 +482,7 @@ class Rig:
         """
         center = self.spec.canvas / 2.0
         hx, hy = self.hand_point(state, now)
-        return (2.0 * center - hx, hy)
+        return 2.0 * center - hx, hy
 
     def pose(self, layer: RigLayer, state: PetState) -> LayerPose:
         ax, ay = self._anchor(layer)
@@ -627,8 +628,8 @@ class Rig:
             pose.scale_y,
         )
 
+    @staticmethod
     def _draw_leg_half(
-        self,
         painter: QPainter,
         pixmap: QPixmap,
         pivot: tuple[float, float],

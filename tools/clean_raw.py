@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
+# noinspection PyPackageRequirements
 import numpy as np
+# noinspection PyPackageRequirements
 from PIL import Image
 
 BASE = Path(__file__).resolve().parent.parent
@@ -14,7 +17,6 @@ CORNER = 16
 
 
 def background_color(rgb: np.ndarray) -> np.ndarray:
-    height, width = rgb.shape[:2]
     patches = [
         rgb[:CORNER, :CORNER],
         rgb[:CORNER, -CORNER:],
@@ -24,10 +26,11 @@ def background_color(rgb: np.ndarray) -> np.ndarray:
     return np.median(np.concatenate([p.reshape(-1, 3) for p in patches]), axis=0)
 
 
-def components(mask: np.ndarray) -> list[tuple[tuple[int, int], ...]]:
+# noinspection DuplicatedCode
+def components(mask: np.ndarray) -> list[Sequence[tuple[int, int]]]:
     height, width = mask.shape
     seen = np.zeros_like(mask, dtype=bool)
-    found: list[tuple[tuple[int, int], ...]] = []
+    found: list[Sequence[tuple[int, int]]] = []
     for y0, x0 in zip(*np.nonzero(mask)):
         if seen[y0, x0]:
             continue
@@ -52,15 +55,15 @@ def clean_array(rgb: np.ndarray) -> np.ndarray:
     parts = components(fg)
     if not parts:
         raise ValueError("image is empty")
-    main = max(parts, key=len)
-    ys, xs = zip(*main)
+    largest = max(parts, key=len)
+    ys, xs = zip(*largest)
     main_box = (min(ys), min(xs), max(ys), max(xs))
     keep = np.zeros(fg.shape, dtype=bool)
     for part in parts:
-        if part is main:
+        if part is largest:
             keep[list(ys), list(xs)] = True
             continue
-        if len(part) < 0.005 * len(main):
+        if len(part) < 0.005 * len(largest):
             continue
         p_ys, p_xs = zip(*part)
         cy, cx = sum(p_ys) / len(part), sum(p_xs) / len(part)
@@ -69,7 +72,7 @@ def clean_array(rgb: np.ndarray) -> np.ndarray:
             main_box[0] - pad <= cy <= main_box[2] + pad
             and main_box[1] - pad <= cx <= main_box[3] + pad
         )
-        if inside or len(part) > 0.25 * len(main):
+        if inside or len(part) > 0.25 * len(largest):
             keep[list(p_ys), list(p_xs)] = True
     out = rgb.copy()
     out[~keep] = bg.astype(np.uint8) if rgb.dtype == np.uint8 else bg

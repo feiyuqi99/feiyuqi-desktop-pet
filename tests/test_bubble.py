@@ -17,7 +17,7 @@ class _FakeBubble:
         self.shown: list[str] = []
         self.hidden = 0
 
-    def show_message(self, text: str, hold_ms: int = 4000) -> None:
+    def show_message(self, text: str, _hold_ms: int = 4000) -> None:
         self.shown.append(text)
 
     def hide_now(self) -> None:

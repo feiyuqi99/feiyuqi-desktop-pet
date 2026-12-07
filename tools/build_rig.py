@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# noinspection PyPackageRequirements
 import numpy as np
+# noinspection PyPackageRequirements
 from PIL import Image, ImageDraw, ImageFilter
 
 BASE = Path(__file__).resolve().parent.parent
@@ -23,18 +26,18 @@ class OutfitConfig:
     hair_top: int
     leg_top: int
     legs: str
-    head_poly: tuple[tuple[int, int], ...]
-    body_poly: tuple[tuple[int, int], ...]
-    arm_down_poly: tuple[tuple[int, int], ...]
-    arm_up_poly: tuple[tuple[int, int], ...]
-    face_poly: tuple[tuple[int, int], ...]
+    head_poly: Sequence[tuple[int, int]]
+    body_poly: Sequence[tuple[int, int]]
+    arm_down_poly: Sequence[tuple[int, int]]
+    arm_up_poly: Sequence[tuple[int, int]]
+    face_poly: Sequence[tuple[int, int]]
     arm_rule: str
     fill_color: tuple[int, int, int, int] | None
-    arm_sleeve_poly: tuple[tuple[int, int], ...] = ()
-    legs_poly: tuple[tuple[int, int], ...] = ()
-    arm_geometry_poly: tuple[tuple[int, int], ...] = ()
+    arm_sleeve_poly: Sequence[tuple[int, int]] = ()
+    legs_poly: Sequence[tuple[int, int]] = ()
+    arm_geometry_poly: Sequence[tuple[int, int]] = ()
     # 下垂手臂的干净轮廓；默认复用 arm_down_poly，个别长袖装扮可单独收紧。
-    down_arm_poly: tuple[tuple[int, int], ...] = ()
+    down_arm_poly: Sequence[tuple[int, int]] = ()
     anchors: dict[str, tuple[int, int]] = field(
         default_factory=lambda: {
             "legs": (256, 415),
@@ -67,19 +70,23 @@ class OutfitConfig:
         return RIG_ROOT / self.outfit
 
 
+DEFAULT_HEAD_POLY = (
+    (126, 30), (398, 30), (400, 220), (370, 255), (315, 265),
+    (280, 250), (260, 265), (240, 250), (205, 265), (140, 250), (120, 220),
+)
+DEFAULT_BODY_POLY = (
+    (150, 245), (360, 245), (392, 300), (388, 360), (366, 415),
+    (342, 432), (178, 432), (150, 412), (126, 360), (124, 300),
+)
+
+
 CASUAL = OutfitConfig(
     outfit="casual",
     hair_top=240,
     leg_top=410,
     legs="dark",
-    head_poly=(
-        (126, 30), (398, 30), (400, 220), (370, 255), (315, 265),
-        (280, 250), (260, 265), (240, 250), (205, 265), (140, 250), (120, 220),
-    ),
-    body_poly=(
-        (150, 245), (360, 245), (392, 300), (388, 360), (366, 415),
-        (342, 432), (178, 432), (150, 412), (126, 360), (124, 300),
-    ),
+    head_poly=DEFAULT_HEAD_POLY,
+    body_poly=DEFAULT_BODY_POLY,
     arm_down_poly=(
         (150, 265), (228, 265), (240, 320), (226, 390),
         (190, 405), (156, 375), (140, 315),
@@ -99,10 +106,7 @@ MAID = OutfitConfig(
         (126, 30), (412, 30), (414, 225), (380, 258), (320, 268),
         (280, 252), (260, 268), (240, 252), (205, 268), (140, 252), (120, 220),
     ),
-    body_poly=(
-        (150, 245), (360, 245), (392, 300), (388, 360), (366, 415),
-        (342, 432), (178, 432), (150, 412), (126, 360), (124, 300),
-    ),
+    body_poly=DEFAULT_BODY_POLY,
     arm_down_poly=(
         (155, 265), (200, 265), (210, 300), (206, 345),
         (198, 378), (178, 388), (158, 372), (148, 330), (146, 290),
@@ -137,14 +141,8 @@ JK = OutfitConfig(
     hair_top=240,
     leg_top=434,
     legs="silhouette",
-    head_poly=(
-        (126, 30), (398, 30), (400, 220), (370, 255), (315, 265),
-        (280, 250), (260, 265), (240, 250), (205, 265), (140, 250), (120, 220),
-    ),
-    body_poly=(
-        (150, 245), (360, 245), (392, 300), (388, 360), (366, 415),
-        (342, 432), (178, 432), (150, 412), (126, 360), (124, 300),
-    ),
+    head_poly=DEFAULT_HEAD_POLY,
+    body_poly=DEFAULT_BODY_POLY,
     arm_down_poly=(
         (150, 265), (228, 265), (240, 320), (226, 390),
         (190, 405), (156, 375), (140, 315),
@@ -186,20 +184,20 @@ WITCH_DOWN_ARM_POLY = (
 )
 
 
-def _legs(top: int, left: int = 195, right: int = 325) -> tuple[tuple[int, int], ...]:
-    return ((left, top), (right, top), (right, 505), (left, 505))
+def _legs(top: int, left: int = 195, right: int = 325) -> Sequence[tuple[int, int]]:
+    return (left, top), (right, top), (right, 505), (left, 505)
 
 
 def _new(
     outfit: str,
     leg_top: int,
     arm_rule: str = "auto",
-    arm_sleeve_poly: tuple[tuple[int, int], ...] = (),
+    arm_sleeve_poly: Sequence[tuple[int, int]] = (),
     legs_left: int = 195,
     legs_right: int = 325,
-    arm_geometry_poly: tuple[tuple[int, int], ...] = ARM_GEOMETRY,
-    arm_up_poly: tuple[tuple[int, int], ...] | None = None,
-    down_arm_poly: tuple[tuple[int, int], ...] = (),
+    arm_geometry_poly: Sequence[tuple[int, int]] = ARM_GEOMETRY,
+    arm_up_poly: Sequence[tuple[int, int]] | None = None,
+    down_arm_poly: Sequence[tuple[int, int]] = (),
     fill_color: tuple[int, int, int, int] | None = None,
 ) -> OutfitConfig:
     common = dict(_NEW_COMMON)
@@ -250,7 +248,7 @@ for _config in EXTRA:
     CONFIGS[_config.outfit] = _config
 
 
-def polygon_mask(size: tuple[int, int], points: tuple[tuple[int, int], ...]) -> np.ndarray:
+def polygon_mask(size: tuple[int, int], points: Sequence[tuple[int, int]]) -> np.ndarray:
     image = Image.new("L", size, 0)
     ImageDraw.Draw(image).polygon(points, fill=255)
     return np.asarray(image) > 0
@@ -373,10 +371,11 @@ def fill_holes(mask: np.ndarray) -> np.ndarray:
     return mask | (~mask & ~exterior)
 
 
-def components(mask: np.ndarray) -> list[tuple[tuple[int, int], ...]]:
+# noinspection DuplicatedCode
+def components(mask: np.ndarray) -> list[Sequence[tuple[int, int]]]:
     height, width = mask.shape
     seen = np.zeros_like(mask, dtype=bool)
-    found: list[tuple[tuple[int, int], ...]] = []
+    found: list[Sequence[tuple[int, int]]] = []
     for y0, x0 in zip(*np.nonzero(mask)):
         if seen[y0, x0]:
             continue
@@ -406,29 +405,12 @@ def fill_small_holes(mask: np.ndarray, max_area: int = 900) -> np.ndarray:
 
 
 def largest_component(mask: np.ndarray) -> np.ndarray:
-    seen = np.zeros_like(mask, dtype=bool)
-    best: list[tuple[int, int]] = []
-    height, width = mask.shape
-    for y0, x0 in zip(*np.nonzero(mask)):
-        if seen[y0, x0]:
-            continue
-        stack = [(int(y0), int(x0))]
-        seen[y0, x0] = True
-        component: list[tuple[int, int]] = []
-        while stack:
-            y, x = stack.pop()
-            component.append((y, x))
-            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                ny, nx = y + dy, x + dx
-                if 0 <= ny < height and 0 <= nx < width and mask[ny, nx] and not seen[ny, nx]:
-                    seen[ny, nx] = True
-                    stack.append((ny, nx))
-        if len(component) > len(best):
-            best = component
+    parts = components(mask)
     out = np.zeros_like(mask)
-    if best:
-        ys, xs = zip(*best)
-        out[list(ys), list(xs)] = True
+    if not parts:
+        return out
+    ys, xs = zip(*max(parts, key=len))
+    out[list(ys), list(xs)] = True
     return out
 
 
@@ -503,7 +485,7 @@ def arm_up_mask(
     data = happy.astype(np.int16)
     r, g, b = data[..., 0], data[..., 1], data[..., 2]
     skin = (
-        (alpha)
+        alpha
         & (r > 190)
         & (g > 140)
         & (b > 110)
@@ -530,12 +512,12 @@ def arm_up_mask(
 def hand_anchor(mask: np.ndarray) -> tuple[int, int]:
     ys, xs = np.where(mask)
     if len(xs) == 0:
-        return (150, 200)
+        return 150, 200
     top = int(ys.min())
     bottom = int(ys.max())
     band = max(4, int((bottom - top) * 0.18))
     selected = ys <= top + band
-    return (int(round(xs[selected].mean())), int(round(ys[selected].mean())))
+    return int(round(xs[selected].mean())), int(round(ys[selected].mean()))
 
 
 def rotate_layer(
@@ -571,7 +553,7 @@ def build(config: OutfitConfig) -> None:
     happy_alpha = happy[..., 3] > 8
     happy_masks = color_masks(happy)
 
-    def mask(points: tuple[tuple[int, int], ...]) -> np.ndarray:
+    def mask(points: Sequence[tuple[int, int]]) -> np.ndarray:
         return polygon_mask((CANVAS, CANVAS), points)
 
     body_poly = mask(config.body_poly)

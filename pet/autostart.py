@@ -9,7 +9,7 @@ VALUE_NAME = "XiaoJuDesktopPet"
 MAIN = Path(__file__).resolve().parent.parent / "main.py"
 
 
-def _pythonw() -> Path:
+def pythonw() -> Path:
     executable = Path(sys.executable)
     if executable.name.lower() == "python.exe":
         candidate = executable.with_name("pythonw.exe")
@@ -19,7 +19,7 @@ def _pythonw() -> Path:
 
 
 def command() -> str:
-    return f'"{_pythonw()}" "{MAIN}"'
+    return f'"{pythonw()}" "{MAIN}"'
 
 
 def _read_value() -> str | None:

@@ -1,8 +1,10 @@
+# noinspection PyPackageRequirements
 from __future__ import annotations
 
 import random
 from datetime import datetime
 
+# noinspection PyPackageRequirements
 import pytest
 
 from pet import behavior

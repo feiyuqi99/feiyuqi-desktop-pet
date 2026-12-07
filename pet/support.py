@@ -57,7 +57,7 @@ def _class_name(hwnd: int) -> str:
     return buffer.value
 
 
-def _cloaked(hwnd: int) -> bool:
+def is_cloaked(hwnd: int) -> bool:
     value = wintypes.DWORD(0)
     result = _dwmapi.DwmGetWindowAttribute(
         hwnd, DWMWA_CLOAKED, ctypes.byref(value), ctypes.sizeof(value)
@@ -106,7 +106,7 @@ def scale_rect(
     )
 
 
-def _windows(exclude: frozenset[int]):
+def iter_windows(exclude: frozenset[int]):
     hwnd = _user32.GetTopWindow(None)
     while hwnd:
         if (
@@ -139,8 +139,8 @@ def _window_stack(
     exclude: frozenset[int], scale: float = 1.0
 ) -> list[tuple[int, tuple[int, int, int, int]]]:
     stack: list[tuple[int, tuple[int, int, int, int]]] = []
-    for hwnd, raw in _windows(exclude):
-        if _cloaked(hwnd):
+    for hwnd, raw in iter_windows(exclude):
+        if is_cloaked(hwnd):
             continue
         visual = _visual_rect(hwnd)
         rect = visual if visual is not None else raw

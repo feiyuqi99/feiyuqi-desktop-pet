@@ -8,8 +8,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pathlib import Path
 
+# noinspection PyPackageRequirements
 import pytest
+# noinspection PyPackageRequirements
+# noinspection PyPackageRequirements
 from PIL import Image, ImageDraw
+# noinspection PyPackageRequirements
 import numpy as np
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QApplication
@@ -299,16 +303,21 @@ def write_png_rig(root: Path) -> RigLibrary:
     return RigLibrary(root)
 
 
-def test_rig_loads_pixmaps_and_draws(tmp_path):
-    lib = write_png_rig(tmp_path)
-    rig = lib.get("casual")
-    assert rig is not None
+def render_rig(rig, now: float = 100.0) -> QImage:
     image = QImage(WINDOW_WIDTH, WINDOW_HEIGHT, QImage.Format_ARGB32)
     image.fill(0)
     painter = QPainter(image)
     painter.translate(FEET_X, FEET_Y)
-    rig.draw(painter, PetState(mode="idle"), 100.0, 1 / 30, lambda p: None)
+    rig.draw(painter, PetState(mode="idle"), now, 1 / 30, lambda p: None)
     painter.end()
+    return image
+
+
+def test_rig_loads_pixmaps_and_draws(tmp_path):
+    lib = write_png_rig(tmp_path)
+    rig = lib.get("casual")
+    assert rig is not None
+    image = render_rig(rig)
     opaque = sum(
         1
         for y in range(WINDOW_HEIGHT)
@@ -341,12 +350,7 @@ def test_rig_feet_reach_the_ground_line(tmp_path):
     ImageDraw.Draw(image).rectangle((180, 200, 330, 500), fill=(250, 233, 203, 255))
     image.save(folder / "body.png")
     rig = lib.get("casual")
-    canvas = QImage(WINDOW_WIDTH, WINDOW_HEIGHT, QImage.Format_ARGB32)
-    canvas.fill(0)
-    painter = QPainter(canvas)
-    painter.translate(FEET_X, FEET_Y)
-    rig.draw(painter, PetState(mode="idle"), 100.0, 1 / 30, lambda p: None)
-    painter.end()
+    canvas = render_rig(rig)
     rows = [
         y
         for y in range(WINDOW_HEIGHT)

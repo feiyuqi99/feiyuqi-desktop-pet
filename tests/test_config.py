@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+# noinspection PyPackageRequirements
 import pytest
 
 from pet.care import CareState

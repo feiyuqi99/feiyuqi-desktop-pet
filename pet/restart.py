@@ -40,7 +40,7 @@ def wait_for_exit(pid: int, timeout: float = 5.0, poll: float = 0.1, alive=pid_a
 
 
 def spawn(pid: int) -> bool:
-    args = [str(autostart._pythonw()), str(autostart.MAIN), "--wait-pid", str(pid)]
+    args = [str(autostart.pythonw()), str(autostart.MAIN), "--wait-pid", str(pid)]
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
