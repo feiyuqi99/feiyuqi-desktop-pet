@@ -139,8 +139,6 @@ class MusicDetector:
             self._beats.clear()
             self._beat_at = -100.0
             self._rhythmic = False
-            recent = []
-            intervals = []
 
         tempo = 0.0
         if self._active and len(intervals) >= 2:

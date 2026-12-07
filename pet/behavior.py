@@ -361,7 +361,6 @@ class Behavior:
         dt = 0.0 if self.last_tick <= 0 else max(0.0, min(0.1, now - self.last_tick))
         self._ensure_timers(now)
         self.last_tick = now
-        dx = 0.0
         speed = 0.0
         facing = 1
 

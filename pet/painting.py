@@ -79,6 +79,18 @@ _SPIRAL_PATH = _shape(
         for index in range(26)
     )
 )
+_STAR_PATH = _shape(
+    tuple(
+        (
+            "move" if index == 0 else "line",
+            math.cos(-math.pi / 2 + index * math.pi / 5)
+            * (17.0 if index % 2 == 0 else 7.4),
+            math.sin(-math.pi / 2 + index * math.pi / 5)
+            * (17.0 if index % 2 == 0 else 7.4),
+        )
+        for index in range(10)
+    )
+)
 
 
 class PaintingMixin:
@@ -347,20 +359,7 @@ class PaintingMixin:
             star_x, star_y = anchor
             self._sparkle(painter, star_x - 26, star_y - 10 + bob, 13.0, 210)
             self._sparkle(painter, star_x + 24, star_y + 8 + bob, 10.0, 180)
-            painter.translate(star_x, star_y + bob)
-            painter.setPen(QPen(QColor(210, 156, 60, 245), 2.2))
-            painter.setBrush(QColor(250, 214, 118, 252))
-            star = QPainterPath()
-            for index in range(10):
-                angle = -math.pi / 2 + index * math.pi / 5
-                radius = 17.0 if index % 2 == 0 else 7.4
-                point = QPointF(math.cos(angle) * radius, math.sin(angle) * radius)
-                if index == 0:
-                    star.moveTo(point)
-                else:
-                    star.lineTo(point)
-            star.closeSubpath()
-            painter.drawPath(star)
+            self._star(painter, star_x, star_y + bob)
         elif effect == "sparkle":
             spark_x, spark_y = anchor
             for index, (offset_x, offset_y, size) in enumerate(
@@ -374,6 +373,15 @@ class PaintingMixin:
                     size * (1.0 - phase * 0.15),
                     int(240 * (1.0 - phase * 0.4)),
                 )
+        painter.restore()
+
+    @staticmethod
+    def _star(painter: QPainter, x: float, y: float) -> None:
+        painter.save()
+        painter.translate(x, y)
+        painter.setPen(QPen(QColor(210, 156, 60, 245), 2.2))
+        painter.setBrush(QColor(250, 214, 118, 252))
+        painter.drawPath(_STAR_PATH)
         painter.restore()
 
     def _symbol_question(self, painter: QPainter, x: float, y: float) -> None:
@@ -658,20 +666,7 @@ class PaintingMixin:
                 star_y = (hand_y + second[1]) / 2 + 20
             self._sparkle(painter, star_x - 26, star_y - 10 + bob, 13.0, 210)
             self._sparkle(painter, star_x + 24, star_y + 8 + bob, 10.0, 180)
-            painter.translate(star_x, star_y + bob)
-            painter.setPen(QPen(QColor(210, 156, 60, 245), 2.2))
-            painter.setBrush(QColor(250, 214, 118, 252))
-            star = QPainterPath()
-            for index in range(10):
-                angle = -math.pi / 2 + index * math.pi / 5
-                radius = 17.0 if index % 2 == 0 else 7.4
-                point = QPointF(math.cos(angle) * radius, math.sin(angle) * radius)
-                if index == 0:
-                    star.moveTo(point)
-                else:
-                    star.lineTo(point)
-            star.closeSubpath()
-            painter.drawPath(star)
+            self._star(painter, star_x, star_y + bob)
         painter.restore()
 
     def _prop_pencil(

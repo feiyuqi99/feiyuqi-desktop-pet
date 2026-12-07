@@ -1,3 +1,4 @@
+"""装扮清单与素材可用性检查。"""
 from __future__ import annotations
 
 from dataclasses import dataclass

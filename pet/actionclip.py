@@ -1,3 +1,4 @@
+"""动作关键帧：把每个动作拆成可插值的姿态关键帧。"""
 from __future__ import annotations
 
 from dataclasses import dataclass, fields

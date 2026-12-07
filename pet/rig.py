@@ -1,3 +1,4 @@
+"""分层 rig：按 rig.json 绘制图层，并叠加弹簧动画与动作关键帧。"""
 from __future__ import annotations
 
 import json
@@ -575,7 +576,6 @@ class Rig:
         painter: QPainter,
         pixmap: QPixmap,
         pose: LayerPose,
-        now: float,
     ) -> None:
         legs = self._legs
         walk = max(0.0, min(1.0, self.motion.walk.value))
@@ -675,7 +675,7 @@ class Rig:
         if layer.role == "legs" and self.base_rotation:
             painter.rotate(-self.base_rotation)
         if layer.role == "legs" and self._legs is not None:
-            self._draw_legs(painter, pixmap, pose, now)
+            self._draw_legs(painter, pixmap, pose)
             painter.restore()
             return
         painter.setOpacity(opacity)
