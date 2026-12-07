@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import math
 
-from pet.actionclip import CLIPS, ActionPose, Clip, sample
+# noinspection PyPackageRequirements
+import pytest
+
+from pet.actionclip import CLIPS, ActionPose, C, Clip, K, sample
 from pet.actions import ALL_ACTIONS
 
 
@@ -74,6 +77,20 @@ def test_interpolation_is_smooth_between_keyframes():
     assert abs(clip.sample(0.0).head_dx) < 1e-6
     assert abs(clip.sample(0.5).head_dx - 5.0) < 1e-6
     assert abs(clip.sample(1.0).head_dx - 10.0) < 1e-6
+
+
+def test_per_segment_easing_changes_the_shape():
+    linear = C(K(0.0, "linear", head_dx=0.0), K(1.0, "linear", head_dx=10.0))
+    ease_out = C(K(0.0, "out", head_dx=0.0), K(1.0, "out", head_dx=10.0))
+    assert abs(linear.sample(0.25).head_dx - 2.5) < 1e-6
+    assert ease_out.sample(0.25).head_dx > linear.sample(0.25).head_dx
+    assert abs(linear.sample(0.5).head_dx - 5.0) < 1e-6
+    assert abs(ease_out.sample(1.0).head_dx - 10.0) < 1e-6
+
+
+def test_unknown_easing_is_rejected():
+    with pytest.raises(ValueError):
+        K(0.0, "wobble", head_dx=1.0)
 
 
 def test_lerp_preserves_all_fields():

@@ -21,6 +21,31 @@ class ActionSpec:
     motion: str = ""
     effect: str = ""
     raise_arm: bool = False
+    priority: int = 10
+    interruptible: bool = True
+    blend_in: float = 0.15
+    blend_out: float = 0.18
+
+
+# RigMotion 里实现的程序化 secondary motion（空字符串表示只用关键帧）。
+SUPPORTED_MOTIONS = frozenset(
+    {"", "nod", "shake", "sway", "bounce", "lean", "hands_face", "clap", "dance", "pace"}
+)
+
+# 任务/提醒事件对应的动作；None 表示只说话、不播动作。
+ALERT_ACTIONS: dict[str, str | None] = {
+    "pomo_start": "read",
+    "pomo_break": "stretch",
+    "pomo_end": "clap",
+    "pomo_break_end": "wave",
+    "pomo_missed": "sigh",
+    "pomo_stop": "stretch",
+    "hourly": "look_around",
+    "sit": "stretch",
+    "water": "drink",
+    "meal": "eat",
+    "both": "drink",
+}
 
 
 LEGACY_ACTIONS = (
@@ -30,8 +55,14 @@ LEGACY_ACTIONS = (
     ActionSpec("yawn", "打个哈欠", "daily", 2.4, "sleepy", effect="zzz"),
     ActionSpec("drink", "喝口水", "daily", 3.2, "expect", effect="drop"),
     ActionSpec("eat", "吃点心", "daily", 3.0, "happy", effect="sparkle"),
-    ActionSpec("umbrella", "撑会儿伞", "daily", 4.0, "shy", effect="drop", raise_arm=True),
-    ActionSpec("read", "看会儿书", "talent", 4.0, "expect", effect="dots"),
+    ActionSpec(
+        "umbrella", "撑会儿伞", "daily", 4.0, "shy", effect="drop", raise_arm=True,
+        priority=20, interruptible=False,
+    ),
+    ActionSpec(
+        "read", "看会儿书", "talent", 4.0, "expect", effect="dots",
+        priority=20, interruptible=False,
+    ),
 )
 
 NEW_ACTIONS = (
@@ -51,11 +82,17 @@ NEW_ACTIONS = (
     ActionSpec("clap", "鼓鼓掌", "social", 2.2, "happy", "clap", "note"),
     ActionSpec("point", "指一指", "social", 2.0, "expect", "", "arrow", True),
     ActionSpec("sing", "唱首歌", "talent", 3.4, "happy", "sway", "note"),
-    ActionSpec("dance", "跳个舞", "talent", 3.6, "happy", "dance", "note"),
+    ActionSpec(
+        "dance", "跳个舞", "talent", 3.6, "happy", "dance", "note",
+        priority=20, interruptible=False,
+    ),
     ActionSpec("draw", "画个画", "talent", 3.6, "expect", "hands_face", "sparkle"),
     ActionSpec("write", "写写字", "talent", 3.4, "expect", "hands_face", "sparkle"),
     ActionSpec("type", "敲键盘", "talent", 3.0, "expect", "hands_face", "dots"),
-    ActionSpec("phone", "看手机", "talent", 4.0, "neutral", "hands_face", "dots"),
+    ActionSpec(
+        "phone", "看手机", "talent", 4.0, "neutral", "hands_face", "dots",
+        priority=20, interruptible=False,
+    ),
     ActionSpec("hum", "哼个调", "talent", 3.0, "happy", "sway", "music"),
     ActionSpec("think", "想一想", "mood", 2.8, "confused", "sway", "question"),
     ActionSpec("sigh", "叹口气", "mood", 2.6, "sleepy", "nod", "cloud"),

@@ -10,10 +10,12 @@ from collections import Counter
 
 from pet import behavior
 from pet.actions import (
+    ALERT_ACTIONS,
     ALL_ACTIONS,
     GROUPS,
     LEGACY_ACTIONS,
     NEW_ACTIONS,
+    SUPPORTED_MOTIONS,
     WALK_ACTION,
     menu_groups,
     raise_arm_actions,
@@ -54,6 +56,14 @@ def test_every_action_is_well_formed():
         assert spec.group in group_keys, spec
         assert spec.duration > 0.5, spec
         assert spec.label.strip(), spec
+        assert spec.motion in SUPPORTED_MOTIONS, spec
+        assert spec.priority >= 0
+        assert spec.blend_in >= 0.0 and spec.blend_out >= 0.0
+
+
+def test_alert_actions_reference_real_actions():
+    for alert, action in ALERT_ACTIONS.items():
+        assert action is None or action in ALL_ACTIONS, alert
 
 
 def test_menu_groups_cover_every_action_once():

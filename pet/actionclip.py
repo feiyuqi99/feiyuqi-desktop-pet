@@ -42,32 +42,81 @@ def _smoothstep(value: float) -> float:
     return value * value * (3.0 - 2.0 * value)
 
 
+def _ease_in(value: float) -> float:
+    value = max(0.0, min(1.0, value))
+    return value * value
+
+
+def _ease_out(value: float) -> float:
+    value = max(0.0, min(1.0, value))
+    return 1.0 - (1.0 - value) * (1.0 - value)
+
+
+def _ease_in_out(value: float) -> float:
+    value = max(0.0, min(1.0, value))
+    return value * value * value * (value * (value * 6.0 - 15.0) + 10.0)
+
+
+EASES = {
+    "linear": lambda value: max(0.0, min(1.0, value)),
+    "smooth": _smoothstep,
+    "in": _ease_in,
+    "out": _ease_out,
+    "in_out": _ease_in_out,
+}
+
+
+@dataclass(frozen=True)
+class Key:
+    at: float
+    pose: ActionPose
+    ease: str = "smooth"
+
+    def __iter__(self):
+        yield self.at
+        yield self.pose
+
+    def __getitem__(self, index: int):
+        return (self.at, self.pose)[index]
+
+
 @dataclass(frozen=True)
 class Clip:
-    frames: Sequence[tuple[float, ActionPose]]
+    frames: Sequence[Key]
+
+    def __post_init__(self) -> None:
+        # 兼容旧测试/工具直接传 (time, pose) 元组。
+        normalized = tuple(
+            frame if isinstance(frame, Key) else Key(frame[0], frame[1])
+            for frame in self.frames
+        )
+        object.__setattr__(self, "frames", normalized)
 
     def sample(self, progress: float) -> ActionPose:
         if not self.frames:
             return EMPTY_POSE
         progress = max(0.0, min(1.0, progress))
-        if progress <= self.frames[0][0]:
-            return self.frames[0][1]
-        if progress >= self.frames[-1][0]:
-            return self.frames[-1][1]
-        for (start_t, start_pose), (end_t, end_pose) in zip(self.frames, self.frames[1:]):
-            if progress <= end_t:
-                span = max(1e-6, end_t - start_t)
-                return start_pose.lerp(end_pose, _smoothstep((progress - start_t) / span))
-        return self.frames[-1][1]
+        if progress <= self.frames[0].at:
+            return self.frames[0].pose
+        if progress >= self.frames[-1].at:
+            return self.frames[-1].pose
+        for start, end in zip(self.frames, self.frames[1:]):
+            if progress <= end.at:
+                span = max(1e-6, end.at - start.at)
+                ease = EASES.get(start.ease, _smoothstep)
+                return start.pose.lerp(end.pose, ease((progress - start.at) / span))
+        return self.frames[-1].pose
 
 
 # noinspection PyPep8Naming
-def K(progress: float, **values: float) -> tuple[float, ActionPose]:
-    return progress, ActionPose(**values)
+def K(progress: float, ease: str = "smooth", **values: float) -> Key:
+    if ease not in EASES:
+        raise ValueError(f"unknown easing: {ease}")
+    return Key(progress, ActionPose(**values), ease)
 
 
 # noinspection PyPep8Naming
-def C(*frames: tuple[float, ActionPose]) -> Clip:
+def C(*frames: Key) -> Clip:
     return Clip(tuple(frames))
 
 

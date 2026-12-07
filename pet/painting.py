@@ -150,14 +150,26 @@ class PaintingMixin:
                 self._action_frame_t = 0.0
             self._action_frame_t += dt
             duration = max(0.05, ALL_ACTIONS[state.action].duration)
+            progress = max(0.0, min(1.0, state.action_progress))
+            fade = min(1.0, progress / 0.12, (1.0 - progress) / 0.12)
+            # 整身帧与 rig 做短暂交叉淡入淡出，避免切换瞬间整只宠物闪一下。
+            if self._rig is not None:
+                self._rig.draw(
+                    painter,
+                    state,
+                    now,
+                    dt,
+                    lambda target: None,
+                    base_rotation=rotation,
+                )
+            painter.save()
+            painter.setOpacity(fade)
             pixmap = self._action_frames.pixmap(
                 self.outfit, state.action, self._action_frame_t / duration
             )
             if pixmap is not None:
                 ActionFrames.draw(painter, SPRITE_SLOT, pixmap)
-            # 整身帧也要更新 rig 的弹簧/手部锚点，供表情与特效使用。
-            if self._rig is not None:
-                self._rig.motion.update(dt, state, now)
+            painter.restore()
             painter.save()
             painter.scale(DISPLAY_SCALE, DISPLAY_SCALE)
             painter.translate(-SPRITE_FEET_X, -SPRITE_FEET_Y)
@@ -256,6 +268,10 @@ class PaintingMixin:
             return
         now = time.monotonic()
         effect = spec.effect
+        progress = max(0.0, min(1.0, state.action_progress))
+        alpha = min(1.0, progress / 0.12) * min(1.0, (1.0 - progress) / 0.14)
+        if alpha <= 0.01:
+            return
         # 表情和动作特效都画同一符号时会叠成两个问号/感叹号/腮红。
         if effect == "question" and state.expression == "confused":
             return
@@ -269,6 +285,7 @@ class PaintingMixin:
         head = (306.0, 96.0)
         anchor = mid or hand or head
         painter.save()
+        painter.setOpacity(alpha)
         if effect == "heart":
             x, y = anchor
             self._heart(painter, x, y - 28 + bob * 0.4, 46.0, 240)

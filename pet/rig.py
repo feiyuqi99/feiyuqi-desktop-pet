@@ -170,7 +170,29 @@ class RigMotion:
     walk_phase: float = 0.0
     action_name: str = ""
     action_t: float = 0.0
+    ambient_name: str = ""
+    ambient_t: float = 0.0
     clip: ActionPose = field(default_factory=ActionPose)
+    blend_from: ActionPose = field(default_factory=ActionPose)
+    blend_t: float = 0.0
+    blend_duration: float = 0.0
+
+    @staticmethod
+    def _sample_clip(action: str, t: float, scale: float = 1.0) -> ActionPose:
+        spec = ALL_ACTIONS.get(action)
+        clip = CLIPS.get(action)
+        if spec is None or clip is None:
+            return EMPTY_POSE
+        return clip.sample(t / max(0.05, spec.duration * max(0.5, scale)))
+
+    def _target_pose(self, action: str, ambient: str, state: PetState) -> ActionPose:
+        if action:
+            return self._sample_clip(action, self.action_t, state.action_scale)
+        if ambient == "focus":
+            clip = CLIPS.get("read")
+            if clip is not None:
+                return clip.sample((self.ambient_t % 4.0) / 4.0)
+        return EMPTY_POSE
 
     def update(self, dt: float, state: PetState, now: float) -> None:
         breath = math.sin(now * math.tau / 3.6)
@@ -182,11 +204,27 @@ class RigMotion:
         body_target = 0.0
         leg_target = 0.0
         expression = state.expression
-        if state.action != self.action_name:
-            self.action_name = state.action
+        action = state.action
+        ambient = "" if action else state.ambient
+        if action != self.action_name or ambient != self.ambient_name:
+            # 记下切换前的姿态，用短暂混合避免头部/手部直接跳回中立位。
+            self.blend_from = self.clip
+            self.blend_t = 0.0
+            if action:
+                new_spec = ALL_ACTIONS.get(action)
+                self.blend_duration = new_spec.blend_in if new_spec else 0.15
+            elif self.action_name:
+                old_spec = ALL_ACTIONS.get(self.action_name)
+                self.blend_duration = old_spec.blend_out if old_spec else 0.18
+            else:
+                self.blend_duration = 0.22
+            self.action_name = action
+            self.ambient_name = ambient
             self.action_t = 0.0
+            self.ambient_t = 0.0
         else:
             self.action_t += dt
+            self.ambient_t += dt
         walk_target = (
             1.0
             if abs(state.move_speed) > 1.5 or state.action in ("walk", "march")
@@ -260,11 +298,15 @@ class RigMotion:
         spec = ALL_ACTIONS.get(action)
         motion = spec.motion if spec is not None else ""
         t = self.action_t
-        clip = CLIPS.get(action)
-        if clip is not None and spec is not None:
-            self.clip = clip.sample(t / max(0.05, spec.duration))
-        else:
-            self.clip = EMPTY_POSE
+        target = self._target_pose(action, ambient, state)
+        if self.blend_duration > 0.0:
+            self.blend_t += dt
+            amount = min(1.0, self.blend_t / self.blend_duration)
+            eased = amount * amount * (3.0 - 2.0 * amount)
+            target = self.blend_from.lerp(target, eased)
+            if amount >= 1.0:
+                self.blend_duration = 0.0
+        self.clip = target
         if motion == "nod":
             head_dy_target += 0.9 * math.sin(t * 6.5)
             hair_target += 0.35 * math.sin(t * 6.5 - 0.4)
@@ -286,6 +328,9 @@ class RigMotion:
         elif motion == "dance":
             body_target += 1.0 * math.sin(t * 4.0)
             hair_target += 0.8 * math.sin(t * 4.0 - 0.4)
+        elif motion == "pace":
+            body_target += 0.25 * math.sin(t * 8.0)
+            head_dy_target += 0.12 * abs(math.sin(t * 8.0))
 
         if state.mode in ("drag", "fall"):
             leg_target = 4.0

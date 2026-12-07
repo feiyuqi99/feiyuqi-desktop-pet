@@ -59,6 +59,7 @@ class BehaviorContext:
     music_energy: float = 0.0
     music_pulse: float = 0.0
     music_tempo: float = 0.0
+    ambient: str = ""
 
 
 @dataclass
@@ -80,6 +81,9 @@ class PetState:
     music_energy: float = 0.0
     action: str = ""
     prop: str = ""
+    action_progress: float = 0.5
+    action_scale: float = 1.0
+    ambient: str = ""
 
 
 @dataclass
@@ -127,6 +131,8 @@ class Behavior:
         self.next_lonely = 0.0
         self.action_kind = ""
         self.action_until = 0.0
+        self.action_started_at = 0.0
+        self.action_scale = 1.0
         self.action_expression = ""
         self.action_durations = {
             spec.id: spec.duration for spec in ALL_ACTIONS.values()
@@ -190,27 +196,38 @@ class Behavior:
             return
         self._set_expression(name, now + seconds)
 
-    def start_action(self, kind: str, now: float, quiet: bool = False) -> bool:
+    def start_action(
+        self, kind: str, now: float, quiet: bool = False, force: bool = False
+    ) -> bool:
         if kind not in self.action_durations:
             return False
         if self.mode in (DRAG, FALL):
             return False
+        spec = self.action_specs[kind]
+        if self.mode == ACTION and not force:
+            current = self.action_specs.get(self.action_kind)
+            if current is not None:
+                if not current.interruptible or spec.priority < current.priority:
+                    return False
         if self.mode in (SLEEP, NAP):
             self.mode = IDLE
             self.stretch_until = now + 0.35
         self.mode = ACTION
         self.mode_until = 0.0
         self.action_kind = kind
-        self.action_until = now + self.action_durations[kind]
+        duration = spec.duration * self.rng.uniform(0.95, 1.05)
+        self.action_scale = duration / max(0.05, spec.duration)
+        self.action_started_at = now
+        self.action_until = now + duration
         self.next_wander = now + self.rng.uniform(30, 90)
         self.next_micro = now + self.rng.uniform(20, 50)
         self.last_input = now
-        self.action_expression = self.action_specs[kind].expression
+        self.action_expression = spec.expression
         if kind == "walk":
             self.walk_dir = 1 if self.rng.random() < 0.5 else -1
         self._set_expression(
             self.action_expression,
-            now + self.action_durations[kind],
+            now + duration,
         )
         if not quiet:
             self._queue(f"action_{kind}")
@@ -406,6 +423,8 @@ class Behavior:
         if self.mode == ACTION and now >= self.action_until:
             self.mode = IDLE
             self.action_kind = ""
+            self.action_started_at = 0.0
+            self.action_scale = 1.0
             self.action_expression = ""
             self.next_wander = now + self.rng.uniform(30, 90)
 
@@ -627,6 +646,16 @@ class Behavior:
             self._queue("meeting_end")
         self.last_activity = ctx.activity
 
+        action_progress = 0.5
+        if self.mode == ACTION and self.action_started_at > 0.0:
+            duration = max(0.05, self.action_until - self.action_started_at)
+            action_progress = min(1.0, max(0.0, (now - self.action_started_at) / duration))
+        ambient = ctx.ambient if self.mode in (IDLE, WANDER) else ""
+        prop = (
+            self.action_kind
+            if self.mode == ACTION and self.action_kind in self.action_props
+            else ("read" if ambient == "focus" else "")
+        )
         return PetState(
             mode=self.mode,
             frame=frame,
@@ -644,9 +673,8 @@ class Behavior:
             music_phase=self.music_phase if music else 0.0,
             music_energy=ctx.music_energy if music else 0.0,
             action=self.action_kind if self.mode == ACTION else "",
-            prop=(
-                self.action_kind
-                if self.mode == ACTION and self.action_kind in self.action_props
-                else ""
-            ),
+            prop=prop,
+            action_progress=action_progress,
+            action_scale=self.action_scale if self.mode == ACTION else 1.0,
+            ambient=ambient,
         )

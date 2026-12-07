@@ -68,6 +68,8 @@ class FrameAnimation:
     def mode_for(self, outfit: str, state: PetState) -> str | None:
         if outfit != "casual" or not self.available:
             return None
+        if state.ambient:
+            return None
         if state.mode in ("sleep", "nap", "drag", "fall"):
             return None
         if state.zzz or state.frame == "happy":

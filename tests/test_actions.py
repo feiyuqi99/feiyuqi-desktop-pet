@@ -54,7 +54,7 @@ def test_quiet_action_does_not_queue_a_line():
     b = Behavior(random.Random(41))
     assert b.start_action("read", DAY, quiet=True)
     assert b.drain() == []
-    b.start_action("eat", DAY + 5.0)
+    b.start_action("eat", DAY + 5.0, force=True)
     assert [action.event for action in b.drain()] == ["action_eat"]
 
 
@@ -88,6 +88,27 @@ def test_look_action_turns_the_upper_body():
     assert abs(motion.body_angle.value) > 0.2
 
 
+def test_action_switch_blends_instead_of_jumping():
+    motion = RigMotion()
+    state = PetState(mode="action", action="look")
+    for index in range(20):
+        motion.update(0.05, state, index * 0.05)
+    before = motion.clip.head_dx
+    switched = PetState(mode="action", action="wave")
+    motion.update(1 / 60, switched, 1.0)
+    assert motion.blend_duration > 0.0
+    assert abs(motion.clip.head_dx - before) < 4.0
+
+
+def test_focus_ambient_drives_the_rig_loop():
+    motion = RigMotion()
+    state = PetState(mode="idle", ambient="focus")
+    for index in range(20):
+        motion.update(0.1, state, index * 0.1)
+    assert motion.ambient_name == "focus"
+    assert motion.clip.arm > 0.1
+
+
 def test_props_and_action_overlays_are_visible():
     sprites = SpriteLibrary()
     sprites.preload()
@@ -107,6 +128,22 @@ def test_props_and_action_overlays_are_visible():
     for state in states:
         window.apply_state(state)
         assert diff_count(base, render(window)) > 30, state.action
+
+
+def test_action_effect_fades_at_the_edges(monkeypatch):
+    _freeze(monkeypatch)
+    sprites = SpriteLibrary()
+    sprites.preload()
+    window = PetWindow(sprites)
+    window.set_outfit("maid")
+    window._rig = None
+    window.apply_state(PetState())
+    base = render(window)
+    window.apply_state(PetState(mode="action", action="yawn", action_progress=0.5))
+    middle = render(window)
+    window.apply_state(PetState(mode="action", action="yawn", action_progress=0.0))
+    edge = render(window)
+    assert diff_count(base, middle) > diff_count(base, edge)
 
 
 # 后补的 7 个手持道具：动作 id 与 prop 同名，都挂在手上，不许浮在胸前。
@@ -179,7 +216,7 @@ def test_new_actions_are_registered_as_props():
     b = Behavior(random.Random(43))
     for action in HELD_PROPS:
         assert action in b.action_props, action
-        assert b.start_action(action, DAY), action
+        assert b.start_action(action, DAY, force=True), action
         state = b.tick(ctx(DAY + 0.1))
         assert state.action == action
         assert state.prop == action, action

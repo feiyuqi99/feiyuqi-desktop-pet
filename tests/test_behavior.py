@@ -480,3 +480,26 @@ def test_music_motion_is_zero_when_inactive():
     state = b.tick(ctx(DAY + 0.1))
     assert state.music_phase == 0.0
     assert state.music_energy == 0.0
+
+
+def test_long_actions_are_not_interrupted_without_force():
+    b = Behavior(random.Random(5))
+    assert b.start_action("read", DAY)
+    assert not b.start_action("wave", DAY + 0.1)
+    assert b.start_action("wave", DAY + 0.1, force=True)
+
+
+def test_action_progress_advances_during_action():
+    b = Behavior(random.Random(5))
+    assert b.start_action("wave", DAY)
+    state = b.tick(ctx(DAY + 0.5))
+    assert 0.0 < state.action_progress < 1.0
+    assert state.action_scale != 1.0 or state.action_progress > 0.1
+
+
+def test_focus_ambient_reaches_state_without_action():
+    b = Behavior(random.Random(6))
+    state = b.tick(ctx(DAY, ambient="focus"))
+    assert state.action == ""
+    assert state.ambient == "focus"
+    assert state.prop == "read"

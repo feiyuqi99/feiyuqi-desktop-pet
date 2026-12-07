@@ -44,6 +44,17 @@ CI（`.github/workflows/tests.yml`）在 Windows + Python 3.12 上依次跑 lint
 - 右键：换装、做动作、专注计时、起名、记住位置、回到原位、安静 30 分钟等。
 - 托盘图标：显示/隐藏、退出。
 
+## 动作预览
+
+动作库包含 39 个动作，切换时会做短暂姿态混合，关键帧支持分段缓动；专注阶段会播放低优先级的看书循环，喝水/吃饭/番茄钟等任务提醒会触发对应动作。
+
+```powershell
+python tools/preview_actions.py --outfit maid
+python tools/preview_actions.py --actions wave,clap,read --out _out/actions
+```
+
+输出是按动作进度排列的 contact sheet，方便检查节奏、手部、道具和穿模。
+
 ## 目录
 
 ```

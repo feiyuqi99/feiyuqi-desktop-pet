@@ -19,6 +19,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QSystemTrayIcon
 
 from . import menu
+from .actions import ALERT_ACTIONS
 from .animation import FEET_Y, SpriteLibrary
 from .audio import AudioMonitor, MusicState
 from .behavior import Behavior, BehaviorContext
@@ -333,6 +334,7 @@ class PetApp(QObject):
                 music_energy=music.energy,
                 music_pulse=music.pulse,
                 music_tempo=music.tempo,
+                ambient="focus" if self.companion.phase == "focus" and visible and not ctx.quiet else "",
             )
             state = self.behavior.tick(behavior_ctx)
             if state.move_speed and visible:
@@ -570,10 +572,9 @@ class PetApp(QObject):
     def _alert_speak(self, alert: Alert | CareAlert, ctx: DialogueContext) -> None:
         if alert.kind in ("water", "meal", "both"):
             self.behavior.express("expect", ctx.now, 2.2)
-        if alert.kind in ("water", "both"):
-            self.behavior.start_action("drink", ctx.now, quiet=True)
-        elif alert.kind == "meal":
-            self.behavior.start_action("eat", ctx.now, quiet=True)
+        action = ALERT_ACTIONS.get(alert.kind)
+        if action and not ctx.quiet:
+            self.behavior.start_action(action, ctx.now, quiet=True, force=True)
         speech = self.dialogue.alert(alert.event, ctx)
         if speech is not None:
             self._handle_speech(speech, 6200, priority=True)
@@ -645,7 +646,7 @@ class PetApp(QObject):
 
     def _do_action(self, kind: str) -> None:
         now = time.time()
-        if not self.behavior.start_action(kind, now):
+        if not self.behavior.start_action(kind, now, force=True):
             return
         self._on_interacted()
         ctx = self._context(now)
