@@ -55,6 +55,8 @@ python tools/preview_actions.py --actions wave,clap,read --out _out/actions
 
 输出是按动作进度排列的 contact sheet，方便检查节奏、手部、道具和穿模。
 
+整身动作帧的生成规格、提示词和模型配方见 `docs/action-frame-prompts.md`。
+
 ## 目录
 
 ```
