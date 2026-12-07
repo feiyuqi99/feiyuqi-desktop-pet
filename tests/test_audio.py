@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 import random
 
 from pet.audio import MusicDetector

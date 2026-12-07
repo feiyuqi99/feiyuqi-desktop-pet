@@ -3,7 +3,6 @@ from __future__ import annotations
 import random
 from datetime import datetime
 
-from pet.config import Config
 from pet.dialogue import DialogueContext, DialogueEngine
 from pet.lines import LINES, Line
 from pet.memory import Memory

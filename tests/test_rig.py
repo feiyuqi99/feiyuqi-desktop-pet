@@ -20,7 +20,6 @@ from pet.animation import (
     FEET_Y,
     SPRITE_FEET_X,
     SPRITE_FEET_Y,
-    SPRITE_SLOT,
     WINDOW_HEIGHT,
     WINDOW_WIDTH,
     SpriteLibrary,
@@ -98,7 +97,7 @@ def test_rig_spec_reads_optional_hand_anchor(tmp_path):
 
 
 def test_window_uses_rig_hand_anchor(tmp_path):
-    lib = write_png_rig(tmp_path)
+    write_png_rig(tmp_path)
     path = tmp_path / "casual" / "rig.json"
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["hand"] = [140, 190]

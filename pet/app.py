@@ -14,11 +14,11 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from PySide6.QtCore import QIODevice, QObject, QPoint, QTimer, Qt
-from PySide6.QtGui import QActionGroup, QFont, QGuiApplication, QIcon
+from PySide6.QtGui import QFont, QGuiApplication, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QSystemTrayIcon
 
-from .actions import menu_groups
+from . import menu
 from .animation import FEET_Y, SpriteLibrary
 from .audio import AudioMonitor, MusicState
 from .behavior import Behavior, BehaviorContext
@@ -38,7 +38,7 @@ from .dialogue import DialogueContext, DialogueEngine, Speech
 from .lines import LINES
 from .memory import Memory, load_memory
 from .mood import change, decay, label as mood_label
-from .outfits import available_ids, available_outfits
+from .outfits import available_ids
 from .perception import Perception, PerceptionState, time_band
 from .persona import pet_name
 from .review import ReviewCard, summarize
@@ -68,29 +68,6 @@ PART_MOOD = {
     "skirt": -4,
     "feet": 1,
 }
-
-MENU_STYLE = """
-QMenu {
-    background: #F0EEE6;
-    border: 1px solid #D97757;
-    padding: 4px;
-}
-QMenu::item {
-    padding: 6px 22px 6px 18px;
-    color: #3D3929;
-}
-QMenu::item:selected {
-    background: #E8D8CC;
-}
-QMenu::item:disabled {
-    color: #9A9488;
-}
-QMenu::separator {
-    height: 1px;
-    background: #D9CFC3;
-    margin: 4px 8px;
-}
-"""
 
 
 class PetApp(QObject):
@@ -208,7 +185,7 @@ class PetApp(QObject):
             self.audio.start()
 
         self.tray = QSystemTrayIcon(QIcon(str(TRAY_ICON)), self.qt_app)
-        self._tray_menu = self._build_tray_menu()
+        self._tray_menu = menu.build_tray_menu(self)
         self.tray.setContextMenu(self._tray_menu)
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.show()
@@ -278,10 +255,8 @@ class PetApp(QObject):
             self.config.home_y = y
 
     def _screen_geometry(self):
-        return self._screen_geometry_at(
-            self.window.frameGeometry().center().x(),
-            self.window.frameGeometry().center().y(),
-        )
+        center = self.window.frameGeometry().center()
+        return self._screen_geometry_at(center.x(), center.y())
 
     def _screen_geometry_at(self, x: float, y: float):
         screen = QGuiApplication.screenAt(QPoint(int(x), int(y)))
@@ -326,6 +301,7 @@ class PetApp(QObject):
             now = time.time()
             dt = max(0.0, min(0.12, now - self._last_tick))
             self._last_tick = now
+            visible = self.window.isVisible()
             self.config.mood, self.config.mood_updated_at = decay(
                 self.config.mood, self.config.mood_updated_at, now
             )
@@ -346,7 +322,7 @@ class PetApp(QObject):
                 time_band=ctx.time_band,
                 activity=ctx.activity,
                 idle_seconds=ctx.idle_seconds,
-                quiet=ctx.quiet or not self.window.isVisible(),
+                quiet=ctx.quiet or not visible,
                 mood=self.config.mood,
                 gap=ctx.gap,
                 pet_x=self.window.x(),
@@ -358,16 +334,16 @@ class PetApp(QObject):
                 music_tempo=music.tempo,
             )
             state = self.behavior.tick(behavior_ctx)
-            if state.move_speed and self.window.isVisible():
+            if state.move_speed and visible:
                 x = self.window.x() + int(round(state.move_speed * dt))
                 x = max(geometry.left(), min(x, geometry.right() - self.window.width()))
                 self.window.move(x, self.window.y())
-            if self._flying and self.window.isVisible():
+            if self._flying and visible:
                 self._step_flight(dt, now, geometry)
             self._check_support(now, geometry)
             self.window.apply_state(state)
             self._track_companion(now, dt)
-            if self.window.isVisible():
+            if visible:
                 self.bubble.follow(self.window.frameGeometry(), geometry)
             elif self.bubble.busy or self.bubble.bubble.isVisible():
                 self.bubble.hide()
@@ -387,7 +363,7 @@ class PetApp(QObject):
                     quiet=(
                         now < self.config.quiet_until
                         or self._pstate.activity == "meeting"
-                        or not self.window.isVisible()
+                        or not visible
                     ),
                 )
             if care_alert is not None:
@@ -1056,215 +1032,8 @@ class PetApp(QObject):
             self.window.show_pet()
             self.window.raise_()
 
-    def _style_menu(self, menu: QMenu) -> None:
-        menu.setStyleSheet(MENU_STYLE)
-
-    def _all_actions(self, menu: QMenu):
-        for action in menu.actions():
-            submenu = action.menu()
-            if submenu is not None:
-                yield from self._all_actions(submenu)
-            else:
-                yield action
-
-    def _build_tray_menu(self) -> QMenu:
-        menu = QMenu()
-        self._style_menu(menu)
-        self._populate_menu(menu, full=True)
-        menu.aboutToShow.connect(self._sync_menu)
-        return menu
-
     def build_context_menu(self):
-        # 右键菜单缓存复用：每次 QMenu(self.window) 都会成为窗口子对象，
-        # 不删除会在长时间运行中不断累积。
-        menu = getattr(self, "_context_menu", None)
-        if menu is not None:
-            return menu
-        menu = QMenu(self.window)
-        self._style_menu(menu)
-        self._populate_menu(menu, full=False)
-        menu.aboutToShow.connect(lambda: self._sync_menu(menu))
-        self._context_menu = menu
-        return menu
-
-    def _populate_menu(self, menu: QMenu, full: bool) -> None:
-        action = menu.addAction("摸摸头")
-        action.triggered.connect(lambda: self._on_clicked("head"))
-        action = menu.addAction("说句话")
-        action.triggered.connect(self._say_something)
-        action = menu.addAction("今天陪得怎么样")
-        action.triggered.connect(self._open_review)
-
-        action_menu = menu.addMenu("做点什么")
-        self._style_menu(action_menu)
-        for group_label, specs in menu_groups():
-            group_menu = action_menu.addMenu(group_label)
-            self._style_menu(group_menu)
-            for spec in specs:
-                item = group_menu.addAction(spec.label)
-                item.triggered.connect(
-                    lambda checked=False, kind=spec.id: self._do_action(kind)
-                )
-
-        outfit_menu = menu.addMenu("换衣服")
-        self._style_menu(outfit_menu)
-        outfit_group = QActionGroup(outfit_menu)
-        outfit_group.setExclusive(True)
-        for outfit in available_outfits():
-            item = outfit_menu.addAction(outfit.label)
-            item.setCheckable(True)
-            item.setChecked(self.config.outfit == outfit.id)
-            item.setData(f"outfit:{outfit.id}")
-            outfit_group.addAction(item)
-            item.triggered.connect(
-                lambda checked=False, value=outfit.id: self._set_outfit(value)
-            )
-
-        pomo_menu = menu.addMenu("一起专注")
-        self._style_menu(pomo_menu)
-        info = pomo_menu.addAction(self._pomo_info_text())
-        info.setEnabled(False)
-        info.setData("pomo_info")
-        pomo_menu.addSeparator()
-        item = pomo_menu.addAction("开始专注")
-        item.triggered.connect(self._start_focus)
-        item = pomo_menu.addAction("休息五分钟")
-        item.triggered.connect(self._start_break)
-        item = pomo_menu.addAction("停止")
-        item.triggered.connect(self._stop_pomodoro)
-
-        action = menu.addAction("安静一会儿（30 分钟）")
-        action.triggered.connect(self._quiet_30)
-        action = menu.addAction("给我起个名字")
-        action.triggered.connect(self._rename)
-        action = menu.addAction("记住这个位置")
-        action.triggered.connect(self._set_home)
-        action = menu.addAction("回到原位")
-        action.triggered.connect(self._go_home)
-
-        settings_menu = menu.addMenu("设置")
-        self._style_menu(settings_menu)
-        self._add_settings_menu(settings_menu)
-
-        if full:
-            menu.addSeparator()
-            action = menu.addAction("清空记忆")
-            action.triggered.connect(self._clear_memory)
-
-        menu.addSeparator()
-        action = menu.addAction("隐藏" if self.window.isVisible() else "显示")
-        action.setData("toggle")
-        action.triggered.connect(self._toggle_visibility)
-        action = menu.addAction("重启")
-        action.triggered.connect(self._restart)
-        action = menu.addAction("先去睡了")
-        action.triggered.connect(self._exit)
-
-    def _add_settings_menu(self, menu: QMenu) -> None:
-        action = menu.addAction("允许甩抛")
-        action.setCheckable(True)
-        action.setChecked(self.config.settings.throwable)
-        action.setData("throwable")
-        action.triggered.connect(lambda checked=False: self._set_throwable(checked))
-
-        action = menu.addAction("随音乐反应")
-        action.setCheckable(True)
-        action.setChecked(self.config.settings.music)
-        action.setData("music")
-        action.triggered.connect(lambda checked=False: self._set_music(checked))
-
-        care_menu = menu.addMenu("关怀提醒")
-        self._style_menu(care_menu)
-        for label, key in (
-            ("定时问候", "greet"),
-            ("闭眼休息", "eyes"),
-            ("喝水", "water"),
-            ("吃饭", "meal"),
-        ):
-            item = care_menu.addAction(label)
-            item.setCheckable(True)
-            item.setChecked(getattr(self.config.settings, f"care_{key}"))
-            item.setData(f"care_{key}")
-            item.triggered.connect(lambda checked=False, key=key: self._set_care(key, checked))
-
-        menu.addSeparator()
-
-        action = menu.addAction("久坐提醒")
-        action.setCheckable(True)
-        action.setChecked(self.config.settings.sit_reminder)
-        action.setData("sit")
-        action.triggered.connect(lambda checked=False: self._set_sit(checked))
-
-        action = menu.addAction("整点报时")
-        action.setCheckable(True)
-        action.setChecked(self.config.settings.hourly_chime)
-        action.setData("hourly")
-        action.triggered.connect(lambda checked=False: self._set_hourly(checked))
-
-        action = menu.addAction("环境感知")
-        action.setCheckable(True)
-        action.setChecked(self.config.settings.perception)
-        action.setData("perception")
-        action.triggered.connect(lambda checked=False: self._set_perception(checked))
-
-        action = menu.addAction("始终置顶")
-        action.setCheckable(True)
-        action.setChecked(self.config.settings.always_on_top)
-        action.setData("always_top")
-        action.triggered.connect(lambda checked=False: self._set_always_top(checked))
-
-        action = menu.addAction("开机自动启动")
-        action.setCheckable(True)
-        action.setChecked(self.config.settings.autostart)
-        action.setData("autostart")
-        action.triggered.connect(lambda checked=False: self._set_autostart(checked))
-
-        chat_menu = menu.addMenu("话多程度")
-        self._style_menu(chat_menu)
-        chat_group = QActionGroup(chat_menu)
-        chat_group.setExclusive(True)
-        for label, value in (("安静", "quiet"), ("正常", "normal"), ("话痨", "chatty")):
-            item = chat_menu.addAction(label)
-            item.setCheckable(True)
-            item.setChecked(self.config.settings.chattiness == value)
-            item.setData(f"chattiness:{value}")
-            chat_group.addAction(item)
-            item.triggered.connect(lambda checked=False, value=value: self._set_chattiness(value))
-
-    def _sync_menu(self, menu: QMenu | None = None) -> None:
-        menu = menu or self._tray_menu
-        for action in self._all_actions(menu):
-            data = action.data()
-            if data == "sit":
-                action.setChecked(self.config.settings.sit_reminder)
-            elif data == "hourly":
-                action.setChecked(self.config.settings.hourly_chime)
-            elif data == "perception":
-                action.setChecked(self.config.settings.perception)
-            elif data == "always_top":
-                action.setChecked(self.config.settings.always_on_top)
-            elif data == "throwable":
-                action.setChecked(self.config.settings.throwable)
-            elif data == "music":
-                action.setChecked(self.config.settings.music)
-            elif data in ("care_greet", "care_eyes", "care_water", "care_meal"):
-                action.setChecked(getattr(self.config.settings, data))
-            elif data == "toggle":
-                action.setText("隐藏" if self.window.isVisible() else "显示")
-            elif isinstance(data, str) and data.startswith("outfit:"):
-                action.setChecked(self.config.outfit == data.split(":", 1)[1])
-            elif isinstance(data, str) and data.startswith("chattiness:"):
-                action.setChecked(self.config.settings.chattiness == data.split(":", 1)[1])
-            elif data == "pomo_info":
-                action.setText(self._pomo_info_text())
-
-    def _pomo_info_text(self) -> str:
-        if self.companion.phase == "idle":
-            return "空闲"
-        remaining = self.companion.remaining(time.time())
-        minutes, seconds = divmod(remaining, 60)
-        phase = "专注" if self.companion.phase == "focus" else "休息"
-        return f"{phase} · {minutes:02d}:{seconds:02d}"
+        return menu.build_context_menu(self)
 
     def _set_outfit(self, outfit: str) -> None:
         if outfit not in available_ids() or outfit == self.config.outfit:

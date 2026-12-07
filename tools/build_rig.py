@@ -602,9 +602,6 @@ def build(config: OutfitConfig) -> None:
     happy_shifted_alpha = np.roll(
         happy_alpha.astype(np.uint8), (shift_y, shift_x), axis=(0, 1)
     ).astype(bool)
-    happy_shifted_hair = np.roll(
-        happy_masks["hair"].astype(np.uint8), (shift_y, shift_x), axis=(0, 1)
-    ).astype(bool)
 
     # The hanging hand/cuff often falls outside arm_down_poly; pick it up where
     # the raised frame proves it is the arm rather than the clothes behind it.

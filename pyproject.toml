@@ -35,6 +35,8 @@ addopts = "-q"
 [tool.ruff]
 line-length = 120
 target-version = "py310"
+# Blender 脚本是本地一次性生成工具，保留了压缩写法（分号合并语句）。
+extend-exclude = ["tools/blender"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]

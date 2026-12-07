@@ -9,6 +9,8 @@ from collections import deque
 from ctypes import wintypes
 from dataclasses import dataclass
 
+from .com import GUID as _GUID, HRESULT, guid as _guid, release as _release, vcall as _vcall
+
 log = logging.getLogger(__name__)
 
 _CLSID_MM_DEVICE_ENUMERATOR = "{BCDE0395-E52F-467C-8E3D-C4579291692E}"
@@ -16,8 +18,6 @@ _IID_MM_DEVICE_ENUMERATOR = "{A95664D2-9614-4F35-A746-DE8DB63617E6}"
 _IID_AUDIO_METER = "{C02216F6-8C67-4B5B-9D00-D008E73E0064}"
 _IID_ENDPOINT_VOLUME = "{5CDF2C82-841E-4546-9722-0CF74078229A}"
 _COINIT_MULTITHREADED = 0
-
-from .com import GUID as _GUID, HRESULT, guid as _guid, release as _release, vcall as _vcall
 
 _ole32 = ctypes.WinDLL("ole32")
 _ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]

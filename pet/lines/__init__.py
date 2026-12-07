@@ -7,6 +7,15 @@ from .daily import COMPLIMENTS, DAILY_LINES, FOLLOWUPS
 from .interactions import INTERACTION_LINES
 from .system import SYSTEM_LINES
 
+__all__ = [
+    "COMPLIMENTS",
+    "FOLLOWUPS",
+    "L",
+    "LINES",
+    "Line",
+    "lines_for",
+]
+
 LINES: list[Line] = [
     *INTERACTION_LINES,
     *DAILY_LINES,

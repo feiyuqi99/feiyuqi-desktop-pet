@@ -101,7 +101,6 @@ def test_leg_rig_sits_under_the_skirt():
 
 def test_walking_changes_the_silhouette():
     rig = make_rig()
-    idle = PetState()
     walking = PetState(move_speed=60.0)
     rig.motion.walk.value = 1.0
     rig.motion.walk_phase = 0.0

@@ -7,6 +7,7 @@ import threading
 from ctypes import wintypes
 
 from . import support
+from .com import GUID as _GUID, HRESULT, guid as _guid, release as _release, vcall as _vcall
 
 log = logging.getLogger(__name__)
 
@@ -23,8 +24,6 @@ _COINIT_MULTITHREADED = 0
 _VT_I4 = 3
 _VT_BOOL = 11
 _VT_ARRAY_R8 = 0x2005
-
-from .com import GUID as _GUID, HRESULT, guid as _guid, release as _release, vcall as _vcall
 
 
 class _VARIANT(ctypes.Structure):

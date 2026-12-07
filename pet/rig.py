@@ -17,7 +17,7 @@ from .animation import (
     SPRITE_SLOT,
 )
 from .actions import ALL_ACTIONS, raise_arm_actions
-from .actionclip import ActionPose, CLIPS
+from .actionclip import ActionPose, CLIPS, EMPTY_POSE
 from .behavior import PetState
 
 RIG_DIR = Path(__file__).resolve().parent.parent / "assets" / "rig"
@@ -262,7 +262,7 @@ class RigMotion:
         if clip is not None and spec is not None:
             self.clip = clip.sample(t / max(0.05, spec.duration))
         else:
-            self.clip = ActionPose()
+            self.clip = EMPTY_POSE
         if motion == "nod":
             head_dy_target += 0.9 * math.sin(t * 6.5)
             hair_target += 0.35 * math.sin(t * 6.5 - 0.4)
@@ -347,6 +347,15 @@ class Rig:
         self._legs = (
             self._leg_rig(folder / legs.file) if legs is not None else None
         )
+        # 锚点只由 rig.json 决定，每帧重算是纯浪费；缓存成绘制坐标。
+        self._anchors = {
+            role: (
+                -DRAW_SIZE / 2 + layer.anchor[0] * DISPLAY_SCALE,
+                SLOT.top() + layer.anchor[1] * DISPLAY_SCALE,
+            )
+            for role, layer in spec.layers.items()
+        }
+        self._body_pivot_value = self._anchors.get("body", (0.0, 0.0))
         # 补片：动作把胳膊/头挪开后，原素材里"从来没画过"的那块会漏成背景。
         # 这不是贴图 bug，是分层素材的硬切边——补片是所有图层下面的一张垫片，
         # 只在露出来的地方可见（见 tools/make_rig_patch.py）。
@@ -363,10 +372,7 @@ class Rig:
                 )
 
     def _anchor(self, layer: RigLayer) -> tuple[float, float]:
-        return (
-            -DRAW_SIZE / 2 + layer.anchor[0] * DISPLAY_SCALE,
-            SLOT.top() + layer.anchor[1] * DISPLAY_SCALE,
-        )
+        return self._anchors[layer.role]
 
     def _pixmap(self, layer: RigLayer, frame: str) -> QPixmap:
         return self._pixmaps[layer.frames.get(frame, layer.file)]
@@ -437,10 +443,7 @@ class Rig:
             painter.restore()
 
     def _body_pivot(self) -> tuple[float, float]:
-        body = self.spec.layers.get("body")
-        if body is None:
-            return (0.0, 0.0)
-        return self._anchor(body)
+        return self._body_pivot_value
 
     def hand_point(self, state: PetState, now: float) -> tuple[float, float]:
         layer = self.spec.layers.get("arm_up")

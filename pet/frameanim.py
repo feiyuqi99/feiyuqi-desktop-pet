@@ -23,6 +23,7 @@ FRAME_RECT = QRectF(
     FRAME_CANVAS[1] * FRAME_SCALE,
 )
 IDLE_DURATIONS = (1.6, 0.45)
+_IDLE_TOTAL = sum(IDLE_DURATIONS)
 WALK_STEP = 0.15
 
 
@@ -108,7 +109,7 @@ class FrameAnimation:
             return 0
         if mode == "walk":
             return int(self._t / self._step) % len(frames)
-        total = sum(IDLE_DURATIONS)
+        total = _IDLE_TOTAL
         elapsed = self._t % total
         return min(1 if elapsed >= IDLE_DURATIONS[0] else 0, len(frames) - 1)
 

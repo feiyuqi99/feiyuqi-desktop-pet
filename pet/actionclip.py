@@ -32,6 +32,9 @@ class ActionPose:
         return ActionPose(**values)
 
 
+EMPTY_POSE = ActionPose()
+
+
 def _smoothstep(value: float) -> float:
     value = max(0.0, min(1.0, value))
     return value * value * (3.0 - 2.0 * value)
@@ -43,7 +46,7 @@ class Clip:
 
     def sample(self, progress: float) -> ActionPose:
         if not self.frames:
-            return ActionPose()
+            return EMPTY_POSE
         progress = max(0.0, min(1.0, progress))
         if progress <= self.frames[0][0]:
             return self.frames[0][1]
@@ -376,5 +379,5 @@ CLIPS: dict[str, Clip] = {
 def sample(action_id: str, progress: float) -> ActionPose:
     clip = CLIPS.get(action_id)
     if clip is None:
-        return ActionPose()
+        return EMPTY_POSE
     return clip.sample(progress)

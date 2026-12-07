@@ -17,10 +17,13 @@ python main.py
 
 ```powershell
 pip install -r requirements-dev.txt
+python -m ruff check .
 python -m pytest
 ```
 
-开发依赖（pytest / Pillow / numpy）只用于测试和 `tools/` 下的素材构建；运行桌宠本身只需要 PySide6。
+开发依赖（pytest / Pillow / numpy / ruff）只用于测试、静态检查和 `tools/` 下的素材构建；运行桌宠本身只需要 PySide6。
+
+CI（`.github/workflows/tests.yml`）在 Windows + Python 3.12 上依次跑 lint、`compileall` 和 pytest。
 
 ## 数据位置
 
@@ -43,8 +46,10 @@ python -m pytest
 
 ```
 pet/
-  app.py          应用编排、菜单、存档、托盘
-  window.py       宠物窗口、表情/道具/动作特效绘制
+  app.py          应用编排、存档、托盘
+  menu.py         托盘/右键菜单的构建与状态同步
+  window.py       宠物窗口事件（拖拽、点击、悬停）
+  painting.py     表情/道具/动作特效绘制
   behavior.py     状态机（idle/wander/nap/action/drag/fall）
   actions.py      动作注册表（菜单、时长、表情、特效）
   actionclip.py   动作关键帧

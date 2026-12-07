@@ -146,9 +146,9 @@ class _FrozenTime:
 
 
 def _freeze(monkeypatch) -> None:
-    import pet.window as window_module
+    import pet.painting as painting_module
 
-    monkeypatch.setattr(window_module, "time", _FrozenTime)
+    monkeypatch.setattr(painting_module, "time", _FrozenTime)
 
 
 def _posed_window(window: PetWindow, action: str, prop: str) -> None:
