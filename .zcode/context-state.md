@@ -10,5 +10,8 @@
   - 证据：`docs/qa-evidence/outfits-actions-grid.png`（12 套 × 3 动作）、`docs/qa-evidence/outfit-raincoat-wave-strip.png`。
   - 文档：`README.md` 动作预览节补充轻量版规格；`docs/pet-qa-report.md` 新增"第三轮：其他 11 套装扮也能做整身动作"。
 - 验证：295 passed / 0 failed（`--junit-xml=.build/junit.xml`）；按真实窗口尺寸逐帧渲染核对姿态与比例。
+- 菜单精简：`pet/actions.py` 新增 `MENU_ACTIONS = ("wave","clap","breathe")`，`menu_groups()` 只返回这三项并跳过空组；`ALERT_ACTIONS` 仅保留 `pomo_end → clap`、`pomo_break_end → wave`，其余改 None。依据是 40 个动作 5 个进度点的像素差：帧动画 7.1–7.7，其余 0.6–2.7。
+- 未删的：37 个 spec / 关键帧仍服务待机小动作与专注看书循环（`rig._target_pose` 取 `CLIPS["read"]`），删了会让待机完全静止。
+- 测试：`test_menu_groups_only_list_animated_actions` 断言菜单 = MENU_ACTIONS 且无空分组。
 - 下一步（未做）：11 套的挥手幅度偏小（长发挡臂，169px 下像手在脸旁小幅摆动），要更明显需补到 16 帧并加大手臂行程；`ActionFrames` 缓存仍无 LRU。
 

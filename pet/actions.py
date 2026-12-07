@@ -33,19 +33,24 @@ SUPPORTED_MOTIONS = frozenset(
 )
 
 # 任务/提醒事件对应的动作；None 表示只说话、不播动作。
+# 现在只有挥手 / 鼓掌 / 深呼吸有整身逐帧动画，提醒只保留这三个里语义对得上的，
+# 其余一律回到"只说话"，不再播看不出变化的骨架动作。
 ALERT_ACTIONS: dict[str, str | None] = {
-    "pomo_start": "read",
-    "pomo_break": "stretch",
+    "pomo_start": None,
+    "pomo_break": None,
     "pomo_end": "clap",
     "pomo_break_end": "wave",
-    "pomo_missed": "sigh",
-    "pomo_stop": "stretch",
-    "hourly": "look_around",
-    "sit": "stretch",
-    "water": "drink",
-    "meal": "eat",
-    "both": "drink",
+    "pomo_missed": None,
+    "pomo_stop": None,
+    "hourly": None,
+    "sit": None,
+    "water": None,
+    "meal": None,
+    "both": None,
 }
+
+# 右键菜单只列这三个真正会动的动作；其余 spec 保留给待机小动作与专注循环使用。
+MENU_ACTIONS = ("wave", "clap", "breathe")
 
 
 LEGACY_ACTIONS = (
@@ -113,10 +118,16 @@ ALL_ACTIONS = {
 
 
 def menu_groups() -> list[tuple[str, list[ActionSpec]]]:
+    """菜单分组：只包含有整身动画的动作，空分组直接不出现。"""
     result = []
     for key, label in GROUPS:
-        items = [spec for spec in ALL_ACTIONS.values() if spec.group == key]
-        result.append((label, items))
+        items = [
+            spec
+            for spec in ALL_ACTIONS.values()
+            if spec.group == key and spec.id in MENU_ACTIONS
+        ]
+        if items:
+            result.append((label, items))
     return result
 
 

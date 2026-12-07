@@ -14,6 +14,7 @@ from pet.actions import (
     ALL_ACTIONS,
     GROUPS,
     LEGACY_ACTIONS,
+    MENU_ACTIONS,
     NEW_ACTIONS,
     SUPPORTED_MOTIONS,
     WALK_ACTION,
@@ -67,11 +68,14 @@ def test_alert_actions_reference_real_actions():
         assert action is None or action in ALL_ACTIONS, alert
 
 
-def test_menu_groups_cover_every_action_once():
+def test_menu_groups_only_list_animated_actions():
+    # 菜单只留三个有整身逐帧动画的动作，其余 spec 只服务待机/专注，不进菜单。
     listed = [spec.id for _, specs in menu_groups() for spec in specs]
     assert len(listed) == len(set(listed))
-    assert set(listed) == set(ALL_ACTIONS)
-    assert set(listed) == set(spec.id for spec in ALL_ACTIONS.values())
+    assert set(listed) == set(MENU_ACTIONS)
+    assert set(MENU_ACTIONS) <= set(ALL_ACTIONS)
+    for _, specs in menu_groups():
+        assert specs, "空分组不应该出现在菜单里"
 
 
 def test_every_action_has_six_lines():
