@@ -50,7 +50,7 @@ CI（`.github/workflows/tests.yml`）在 Windows + Python 3.12 上依次跑 lint
 
 动作库包含 40 个动作，切换时会做短暂姿态混合，关键帧支持分段缓动；专注阶段会播放低优先级的看书循环，喝水/吃饭/番茄钟等任务提醒会触发对应动作。
 
-`assets/sprites/maid/actions/` 下的 `breathe / wave / clap` 是整身逐帧动作（各 8 帧），窗口会在动作期间优先播整身帧，播完自动回落到 rig。`breathe`（深呼吸）挂在小情绪分组，可手动触发。
+`assets/sprites/maid/actions/` 下的 `breathe / wave / clap` 是整身逐帧动作：呼吸 24 帧、挥手和鼓掌各 8 帧，都带 `meta.json`（`fps: 8`），播放器按素材 fps 取帧、帧尾做 35% 交叉混合，动作期间渲染提到约 60fps，播完自动回落到 rig。`breathe`（深呼吸，3 秒一圈）挂在小情绪分组，可手动触发。
 
 ```powershell
 python tools/preview_actions.py --outfit maid

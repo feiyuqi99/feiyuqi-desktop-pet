@@ -371,7 +371,7 @@ CLIPS: dict[str, Clip] = {
         K(0.78, head_dy=3.0, head_angle=2.0, body_dy=2.0, body_angle=1.0),
         K(1.0),
     ),
-    # 整身帧只覆盖前面约 1 秒，这一段负责收尾，别让呼吸僵在最后一帧。
+    # 兜底姿态：整身帧缺失或播完后回落到 rig 时，用这段轻微起伏接住呼吸节奏。
     "breathe": C(
         NEUTRAL,
         K(0.3, head_dy=-2.0, body_dy=-1.5, body_angle=-1.0, whole_dy=-1.0, hair_angle=1.0),

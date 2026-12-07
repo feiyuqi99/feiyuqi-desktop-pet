@@ -3,7 +3,7 @@
   "outfit": "maid",
   "fps": 8,
   "loop": true,
-  "frames": 8,
+  "frames": 24,
   "canvas": [
     512,
     512

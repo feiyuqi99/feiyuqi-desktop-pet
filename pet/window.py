@@ -117,6 +117,11 @@ class PetWindow(PaintingMixin, QWidget):
     def ui_scale(self) -> float:
         return self._ui_scale
 
+    def uses_action_frames(self) -> bool:
+        """当前是否在播整身逐帧动作（决定要不要临时提刷新率）。"""
+        action = self.state.action
+        return bool(action) and self._action_frames.available(self.outfit, action)
+
     @property
     def feet_x(self) -> float:
         return self._feet_x

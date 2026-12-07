@@ -57,6 +57,9 @@ SINGLE_NAME = "ClaudePetInstance"
 # Windows rounds a coarse 33ms timer up to ~47ms, so she renders at ~21fps. That is
 # deliberate: a precise timer at 30fps measured 7.2% of a core against 2.9% here.
 TICK_MS = 33
+# 整身动作帧是 8fps，靠帧尾混合抹平硬切；30fps 的 tick 会把混合切成两三级台阶，
+# 动作期间临时提到 60fps，播完立刻回到 33ms。只在几秒的动作里多花这点 CPU。
+ACTION_TICK_MS = 16
 FLIGHT_MS = 16
 # A full UIA scan costs ~29ms; the window set barely changes during a throw.
 DRAG_SCAN_INTERVAL = 2.0
@@ -224,6 +227,14 @@ class PetApp(QObject):
         if not self._was_new:
             self._save_state()
 
+    def _sync_tick_rate(self) -> None:
+        """整身动作播放期间把刷新率提到 60fps，结束后回落到 33ms。"""
+        uses = getattr(self.window, "uses_action_frames", None)
+        interval = ACTION_TICK_MS if callable(uses) and uses() else TICK_MS
+        timer = getattr(self, "_tick_timer", None)
+        if timer is not None and timer.interval() != interval:
+            timer.setInterval(interval)
+
     def _acquire_single_instance(self) -> bool:
         socket = QLocalSocket()
         socket.connectToServer(SINGLE_NAME, QIODevice.WriteOnly)
@@ -365,6 +376,7 @@ class PetApp(QObject):
                 self._step_flight(dt, now, geometry)
             self._check_support(now, geometry)
             self.window.apply_state(state)
+            self._sync_tick_rate()
             self._track_companion(now, dt)
             if visible:
                 self.bubble.follow(self.window.frameGeometry(), geometry)

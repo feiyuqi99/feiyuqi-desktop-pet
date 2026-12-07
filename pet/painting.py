@@ -155,10 +155,20 @@ class PaintingMixin:
                     base_rotation=rotation,
                 )
             painter.save()
-            painter.setOpacity(fade)
-            pixmap = self._action_frames.pixmap(self.outfit, state.action, progress)
-            if pixmap is not None:
-                ActionFrames.draw(painter, SPRITE_SLOT, pixmap)
+            spec = ALL_ACTIONS.get(state.action)
+            sample = self._action_frames.sample(
+                self.outfit,
+                state.action,
+                progress,
+                spec.duration if spec is not None else 0.0,
+            )
+            if sample is not None:
+                painter.setOpacity(fade)
+                ActionFrames.draw(painter, SPRITE_SLOT, sample.frame)
+                # 帧尾把下一帧淡淡叠上来，8fps 的硬切就不会一格一格跳。
+                if sample.next_frame is not None and sample.mix > 0.0:
+                    painter.setOpacity(fade * sample.mix)
+                    ActionFrames.draw(painter, SPRITE_SLOT, sample.next_frame)
             painter.restore()
             painter.save()
             painter.scale(DISPLAY_SCALE, DISPLAY_SCALE)

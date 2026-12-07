@@ -6,7 +6,7 @@
 
 ## 结论
 
-8 条可判定门禁：修复前 **1 通过 / 2 部分 / 3 不通过 / 2 不适用**，修复后 **5 通过 / 1 部分 / 2 不适用**。回归测试从 283 增至 **290 passed**。
+8 条可判定门禁：修复前 **1 通过 / 2 部分 / 3 不通过 / 2 不适用**，修复后 **5 通过 / 1 部分 / 2 不适用**。回归测试从 283 增至 **295 passed**。
 
 最影响体验的两条已经改掉：默认体型 184px 且不能调（超出 130–170px 起步区间、没有四档），以及托盘图标只把路径丢给 `QIcon` 不做运行时校验。
 
@@ -14,8 +14,8 @@
 
 | # | 门禁 | 修复前 | 修复后 | 证据 |
 |---|---|---|---|---|
-| 1 | 资产存在 ≠ 功能完成；每个状态可达、每个互动有入口 | **不通过**：`breathe` 的 8 帧素材没有对应 `ActionSpec`，`ActionFrames` 只在 `state.action` 非空时生效，运行时永远播不到 | **通过**：新增「深呼吸」动作 `breathe`（小情绪组，3.6s），菜单自动出现入口 | 离屏渲染 `ActionFrames.available("maid","breathe") == True`，见 `docs/qa-evidence/action-states.png` |
-| 2 | 待机 ≥4 帧，眨眼/反馈 ≥5 帧，首版互动 5–6 帧 | **部分**：不是逐帧桌宠，maid 走 7 层 rig + 程序化呼吸 | **部分**（口径不同，见下） | rig `layers=7`；`behavior.py` 呼吸 `1±0.004·sin(2πt/3.6)`；便服逐帧 idle 2 帧 / walk 4 帧；整身动作各 8 帧 |
+| 1 | 资产存在 ≠ 功能完成；每个状态可达、每个互动有入口 | **不通过**：`breathe` 的 8 帧素材没有对应 `ActionSpec`，`ActionFrames` 只在 `state.action` 非空时生效，运行时永远播不到 | **通过**：新增「深呼吸」动作 `breathe`（小情绪组，3.0s），菜单自动出现入口 | 离屏渲染 `ActionFrames.available("maid","breathe") == True`，见 `docs/qa-evidence/action-states.png` |
+| 2 | 待机 ≥4 帧，眨眼/反馈 ≥5 帧，首版互动 5–6 帧 | **部分**：不是逐帧桌宠，maid 走 7 层 rig + 程序化呼吸 | **部分**（口径不同，见下） | rig `layers=7`；`behavior.py` 呼吸 `1±0.004·sin(2πt/3.6)`；便服逐帧 idle 2 帧 / walk 4 帧；整身动作呼吸 24 帧、挥手/鼓掌各 8 帧，统一按 8fps 播放 |
 | 3 | 面板无系统标题栏、无宿主底色框、角色色板、圆角卡片 | 通过 | 通过 | `bubble.py:43` `FramelessWindowHint` + `WA_TranslucentBackground`，`#F0EEE6 / #D97757 / #3D3929`，圆角 12；`review.py:157` 同款 |
 | 4 | 托盘图标必须运行时验证非空 | **部分**：`QSystemTrayIcon(QIcon(str(TRAY_ICON)))`，路径错了就是托盘空白 | **通过**：`isNull()` 时依次回退 `pet.ico` → 自绘圆点，并写 warning 日志 | `app.py` 191–206；`QIcon(tray.png).isNull() == False` |
 | 5 | 默认约 130–170px，提供迷你/小/标准/大四档，最小档不得接近 200px | **不通过**：`DISPLAY_SCALE=0.4` 写死，主体 184px，无档位 | **通过**：迷你 124 / 小 147 / 标准 169 / 大 211，默认标准 | `docs/qa-evidence/pet-sizes.png`（离屏 bbox 实测：124 / 147 / 169 / 211） |
@@ -40,7 +40,7 @@
 
 **3. 菜单 emoji + 体型子菜单**（与第 1 条同一处改动）。
 
-**4. 接入 `breathe`**：`actions.py` 新增 `ActionSpec("breathe", "深呼吸", "mood", 3.6, "cloud")`，并补齐 `actionclip.py` 关键帧与 6 条台词——项目里「每个动作都有 clip + 至少 6 句台词 + 特效」是硬约束（`test_action_catalog.py` 直接断言），少一样测试就红。动作总数 39 → 40。
+**4. 接入 `breathe`**：`actions.py` 新增 `ActionSpec("breathe", "深呼吸", "mood", 3.0, "neutral", effect="cloud")`，并补齐 `actionclip.py` 关键帧与 6 条台词——项目里「每个动作都有 clip + 至少 6 句台词 + 特效」是硬约束（`test_action_catalog.py` 直接断言），少一样测试就红。动作总数 39 → 40。
 
 **5. 修回被误删的便服走路帧**：工作区里 `walk_1..4.png`、`walk.gif` 处于已删除状态（`git status` 显示 D），导致 `frameanim` 相关 4 个测试直接挂。按 AGENTS.md 用 `tools/rebuild_casual_frames.py` 重新生成后放回，`git status` 已无差异 → 与 HEAD 字节一致。
 
@@ -50,7 +50,7 @@
 
 ```powershell
 # 回归
-& .venv\Scripts\python.exe -m pytest tests -q      # 290 passed
+& .venv\Scripts\python.exe -m pytest tests -q      # 295 passed
 # 体型对照图
 python .build\render_sizes.py                      # -> .build/pet-sizes/size_sheet.png
 # 状态可达性
@@ -63,6 +63,19 @@ python .build\render_states.py                     # -> .build/pet-states/state_
 
 **行为变化**：默认体型从 184px 变成 169px（标准档），老配置没有 `pet_size` 字段时按标准档起。想回到原来的大小选「大」（211px）。
 
+## 动作流畅度修复（追加）
+
+整身动作播放时"一块一块"的根因不在素材，而在播放器：`ActionFrames.pixmap()` 用 `frames[int(progress * len(frames))]` 取帧，**完全忽略素材 meta 里的 `fps`**，把 8 帧按动作时长均分。结果挥手 2.0s → 4fps，呼吸 3.6s → 2.2fps（每帧 450ms），必然像幻灯片；帧与帧之间还是硬切，没有过渡；渲染 tick 又是 33ms（约 21fps，Windows 上实际更慢），台阶感被进一步放大。
+
+四处一起改：
+
+1. **按素材 fps 播放**（`pet/actionframes.py` 重写为 `sample()`）：`loop=true` 的呼吸按 `(elapsed × fps) % n` 循环；一次性动作（挥手/鼓掌）按 `elapsed × fps` 播**整数轮**（至少 1 轮，挥手 2.0s 正好两轮、鼓掌 2.2s 两轮多），跑完停在末帧，不会僵在半举手。
+2. **帧尾交叉混合**：每帧最后 40% 时间里把下一帧以最多 35% 不透明度叠上来（当前帧保持不透明，避免半透明透底），循环动作末帧回混第 1 帧，8fps 的硬切就变成连续过渡。
+3. **动作期间 60fps**（`pet/app.py`）：`_sync_tick_rate()` 在动作开始把 tick 从 33ms 降到 16ms，播完回落。
+4. **呼吸素材重制为 24 帧 @8fps**（`tools/make_breathe.py --frames 24`）：同一准帧做亚像素形变，一圈 3 秒（约 20 次/分）；原来是 8 帧播 3.6 秒，相当于 1 秒喘一次。
+
+验证：`tests/test_actionframes.py` 从 2 条扩到 7 条（循环取模、一次性动作整数轮后停末帧、帧尾混合取下一帧、循环末帧回混、缺 meta 回退默认），全量 **295 passed**。窗口中连续采样 40 个呼吸进度点：相邻帧平均差 0.682、最大 1.627、**零静止帧**；`breathe` 61 个采样点覆盖 24 个不同索引，`wave` 每约 125ms 进一帧。修复前后对比见下方 GIF（左：原来 8 帧硬切；右：8fps + 帧尾混合）。
+
 ## 还没做的（如实列出）
 
 1. **整身帧与 idle 的比例差**：生成帧的发梢比 `idle.png` 短一截、裙摆窄约 12px（512 画布约 2%），动作交叉淡入的 0.12 进度里能看到轻微重影。根治要重开基准帧重生成三套动作，成本高，这轮没动。
@@ -73,3 +86,7 @@ python .build\render_states.py                     # -> .build/pet-states/state_
 ![四档体型](qa-evidence/pet-sizes.png)
 
 ![状态可达](qa-evidence/action-states.png)
+
+![招手：修复前后对比](qa-evidence/action-motion-wave.gif)
+
+![深呼吸：修复前后对比](qa-evidence/action-motion-breathe.gif)

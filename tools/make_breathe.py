@@ -1,9 +1,12 @@
-"""用一个整身静止帧生成「呼吸循环」的 8 帧。
+"""用一个整身静止帧生成「呼吸循环」的整身帧。
 
 为什么不让生图模型逐帧画：呼吸的位移只有几个像素，模型每帧都会重新
 画一遍角色，头部与身体比例会来回漂 2%~4%，一循环就能看到整只在「缩放」。
 这里改成对同一张准帧做亚像素级形变：脚底与画面完全不动，越往上抬得越多，
 胸口再轻微扩张，天然没有跳帧，也不需要再修手。
+
+帧数按「一圈几秒 × fps」算：默认 24 帧 @8fps = 3 秒一次呼吸（20 次/分），
+比原来的 8 帧 @8fps（1 秒一次，像喘气）自然得多。
 """
 from __future__ import annotations
 
@@ -18,7 +21,7 @@ from key_action_frames import BODY_HEIGHT, CANVAS, FEET, contact_sheet
 
 LIFT = 5.0
 CHEST = 0.012
-FRAMES = 8
+FRAMES = 24
 
 
 def smoothstep(edge0: float, edge1: float, value: np.ndarray) -> np.ndarray:
@@ -62,8 +65,10 @@ def main() -> int:
     parser.add_argument("base", type=Path, help="512×512 准帧，脚底在 (256, 499)")
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("--fps", type=int, default=8)
+    parser.add_argument("--frames", type=int, default=FRAMES, help="一圈的帧数，默认 24")
     parser.add_argument("--lift", type=float, default=LIFT)
     args = parser.parse_args()
+    frames_total = max(4, args.frames)
 
     base = Image.open(args.base).convert("RGBA")
     if base.size != (CANVAS, CANVAS):
@@ -71,14 +76,14 @@ def main() -> int:
 
     frames: list[Image.Image] = []
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    for index in range(FRAMES):
-        amp = float(np.sin(2 * np.pi * index / FRAMES))
+    for index in range(frames_total):
+        amp = float(np.sin(2 * np.pi * index / frames_total))
         frame = warp(base, amp * args.lift / LIFT)
         frame.save(args.out_dir / f"frame_{index + 1:02d}.png")
         frames.append(frame)
         print(f"frame_{index + 1:02d}.png  amp={amp:+.2f}")
 
-    contact_sheet(frames, [f"{i:02d}" for i in range(1, FRAMES + 1)]).save(
+    contact_sheet(frames, [f"{i:02d}" for i in range(1, frames_total + 1)]).save(
         args.out_dir / "contact_sheet.png"
     )
     seq = []
@@ -100,7 +105,7 @@ def main() -> int:
         "outfit": args.out_dir.parent.parent.name,
         "fps": args.fps,
         "loop": True,
-        "frames": FRAMES,
+        "frames": frames_total,
         "canvas": [CANVAS, CANVAS],
         "feet": list(FEET),
         "reference": ["../../idle.png", "../../happy.png"],
